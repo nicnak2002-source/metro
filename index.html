@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><title>Tyne and Wear Metro simulator</title>
+<meta name="claude:search" content="A playable 3D train simulator of the Tyne and Wear Metro in Newcastle. Pick a train on a geographic map, ride in the saloon, stand on a platform, or drive a Class 555 from the cab, with synthesised sound. Similar in genre to a train driving simulator or a live transit map.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<meta name="robots" content="noindex"><meta name="description" content="Ride or drive a Tyne and Wear Metro train in 3D. Unofficial fan project.">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Metro"><meta name="theme-color" content="#0a0c0e">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css"></head><body data-mode="load">
+<canvas id="gl"></canvas><canvas id="map" aria-label="Map of the Metro network with every train"></canvas>
+<header id="bar"><div class="cube" aria-hidden="true">M</div><div class="ttl"><h1>Metro simulator</h1><p id="feed">Unofficial</p></div><div id="clock">--:--</div></header>
+<aside id="side"><div class="tabs" role="tablist"><button id="tabT" class="on">Trains</button><button id="tabS">Stations</button><input id="find" type="search" placeholder="Search" aria-label="Search trains or stations"></div><div id="list"></div><p id="credit">Unofficial fan project, not run by Nexus. Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> and Microsoft, through Overture Maps. Trees from Meta and WRI canopy heights (CC BY 4.0). Heights from AWS Terrain Tiles, including Environment Agency data (OGL v3). Contains modified Copernicus Sentinel data 2023.</p></aside>
+<section id="card" hidden></section>
+<nav id="tools"><button id="bCity" hidden title="Stream the real city from Google Photorealistic 3D Tiles">3D city</button><button id="bNow" title="Return to the current time in Newcastle">Now</button><label class="rng">Time<input id="tod" type="range" min="0" max="1439" step="1"></label><label>Weather<select id="wx"><option value="clear">Clear</option><option value="cloud" selected>Broken cloud</option><option value="grey">Overcast</option><option value="rain">Rain</option></select></label><label>Season<select id="sea"><option value="auto">Today</option><option value="7">Summer</option><option value="1">Winter</option></select></label><label>Quality<select id="qual"><option value="high">High</option><option value="mid">Medium</option><option value="low">Low (fastest)</option></select></label><label class="rng">Volume<input id="vol" type="range" min="0" max="1" step=".01" value=".8"></label></nav>
+<div id="hud" hidden>
+ <div id="route"><div class="now"><span id="dest"></span><small id="unit"></small></div><ol id="strip"></ol></div>
+ <div id="mini"><canvas id="minimap"></canvas></div>
+ <div id="views" role="group" aria-label="View"></div>
+ <div id="next"><small id="nxl">Next station</small><b id="nx"></b><span id="nxd"></span></div>
+ <div id="cab"><div id="dial"><canvas id="spd" width="440" height="440"></canvas></div><div id="ctl"><div id="handle"><i></i><b id="notch">0</b></div><div class="col"><button id="up">Power</button><button id="off">Coast</button><button id="dn">Brake</button><button id="em" class="em">Emergency</button></div><div class="col"><button id="drs">Doors</button><button id="hrn">Horn</button><button id="auto">Auto drive</button><button id="rel">Hand back</button></div></div><div id="sig"><i id="sr"></i><i id="sg"></i><span id="sd"></span></div></div>
+ <div id="walk"><button data-w="w" aria-label="Walk forward">▲</button><button data-w="s" aria-label="Walk back">▼</button></div><div id="msg" role="status"></div><div id="help"></div>
+</div>
+<p id="gcred" hidden><b>Google Maps</b> 3D city beyond the railway fence. Trains, track and stations are this simulator's own models. <span></span></p>
+<dialog id="notice"><p role="status"></p><div><button type="button">OK</button></div></dialog>
+<dialog id="citydlg"><form><h2>Photographic 3D city</h2><p>Streams Google's aerial 3D capture of Tyneside around the railway. It needs your own Google Maps Platform key with the Map Tiles API enabled. The key stays in this browser and is sent only to Google. Google bills by session after a free monthly allowance.</p><label for="gkey">API key</label><input id="gkey" type="password" autocomplete="off" spellcheck="false"><p id="cityerr" role="status"></p><div><button type="submit" class="go">Turn on</button><button type="button" id="cityoff">Turn off and forget key</button><button type="button" onclick="this.closest('dialog').close()">Cancel</button></div></form></dialog>
+<div id="fade"><p id="fadet" role="status"></p></div>
+<div id="load"><div class="cube big">M</div><h2>Laying the track</h2><div class="pb"><i id="pb"></i></div><p id="pl">Loading the network</p></div>
+<script type="module" src="js/main.js"></script></body></html>

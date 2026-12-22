@@ -1,0 +1,1 @@
+Scanned materials (CC0, https://polyhaven.com): gravel_stones, red_brick, concrete_floor_worn_001, concrete_pavement, grey_roof_tiles_02, clay_roof_tiles_03, leafy_grass. Colour-balanced and resized. Ballast modelled and baked in Blender for this project.
