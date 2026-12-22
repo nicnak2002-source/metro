@@ -20,7 +20,7 @@ function setup(j){
   for(const L of lite>1?[[1,2]]:[[1,2],[0]])for(let i=0;i<G.length;i++)for(const l of L){const[a,b]=G[i].l[l];info[i*3+l]={v0:nv,nv:a,start:ni,count:b,indexStart:ni,indexCount:b,vertexStart:nv,vertexCount:a,active:true,boundingBox:null,boundingSphere:new THREE.Sphere(new THREE.Vector3(G[i].c[0]/j.r,(G[i].c[1]-1)/j.r,G[i].c[2]/j.r),(G[i].r+.03)/j.r)};nv+=a;ni+=b}
   if(lite>1)for(let i=0;i<G.length;i++)info[i*3]=info[i*3+1]; // the closest level is never loaded
   const P=new THREE.InterleavedBuffer(new Int16Array(nv*4),4),N=new THREE.InterleavedBuffer(new Int8Array(nv*4),4),U=new THREE.BufferAttribute(new Uint16Array(nv*2),2,true),I=new THREE.BufferAttribute(new Uint32Array(ni),1),g=new THREE.BufferGeometry();
-  const IA=THREE.InterleavedBufferAttribute;g.setAttribute('position',new IA(P,3,0,true));g.setAttribute('pid',new IA(P,1,3,false));g.setAttribute('normal',new IA(N,3,0,true));g.setAttribute('ao',new IA(N,1,3,true));g.setAttribute('uv',U);g.setIndex(I);g.dispose=()=>{};g.boundingSphere=new THREE.Sphere(new THREE.Vector3(),1); // fixed: the numbers are handed over to the graphics chip
+  const IA=THREE.InterleavedBufferAttribute;g.setAttribute('position',new IA(P,3,0,true));g.setAttribute('pid4',new IA(P,4,0,false));g.setAttribute('normal',new IA(N,3,0,true));g.setAttribute('ao4',new IA(N,4,0,true));g.setAttribute('uv',U);g.setIndex(I);g.dispose=()=>{};g.boundingSphere=new THREE.Sphere(new THREE.Vector3(),1); // fixed: the numbers are handed over to the graphics chip
   return W={G,by,info,geo:g,P,N,U,I,R:j.r}}
 const un=(b,o,n)=>{const r=new Int32Array(n);for(let i=0;i<n;i++)r[i]=b[o+i]|b[o+n+i]<<8;return r};
 function fill(b,lv){let o=0;const{G,info,P,N,U,I}=W,p=P.array,q=N.array,u=U.array,x=I.array;
@@ -40,7 +40,8 @@ export async function loadPeople(){
   if(!etc)for(const x of[s,t,c,TX.fabric.value])gpu.later(x);
   if(lite>1)return;const hi=unz('data/people_0.bin').then(b=>{fill(b,[0]);ready=1});if(navigator.webdriver)await hi;
 }
-const VP=`attribute float pid,ao;varying vec2 vU;varying vec3 vT,vL;varying float vAO,vS,vF;flat varying float vI;uniform float uT;
+// (no "flat" varyings: see world_mat.js)
+const VP=`attribute vec4 pid4,ao4;varying vec2 vU;varying vec3 vT,vL;varying float vAO,vS,vF;varying float vI;uniform float uT;
 vec3 unc(float c){vec3 s=vec3(floor(c/65536.),mod(floor(c/256.),256.),mod(c,256.))/255.;return s*s*(s*.305+.682)+s*.0125;}`;
 const HPG=`vec3 hp(float i){int k=int(i+.5);${HP.map((h,i)=>`if(k==${i})return unc(${h}.);`).join('')}return vec3(.03);}`;
 export function peopleMaterial(opts={}){
@@ -50,14 +51,14 @@ export function peopleMaterial(opts={}){
       vec4 iC=texelFetch(batchingColorTexture,ivec2(int(getIndirectIndex(gl_DrawID))%textureSize(batchingColorTexture,0).x,int(getIndirectIndex(gl_DrawID))/textureSize(batchingColorTexture,0).x),0);
       float md=mod(iC.a,2.),hi=mod(floor(iC.a/2.),16.),fa=mod(floor(iC.a/32.),64.),inn=floor(iC.a/2048.);`)
       .replace('#include <begin_vertex>',`#include <begin_vertex>
-      vI=pid;float id=mod(pid,16.);vU=uv;vAO=ao;vF=fa;float sd=fract(dot(batchingMatrix[3].xz,vec2(12.98,78.23))*.37+iC.r*.0137);vS=sd;vL=position;
+      float pid=pid4.w;vI=pid;float id=mod(pid,16.);vU=uv;vAO=ao4.w;vF=fa;float sd=fract(dot(batchingMatrix[3].xz,vec2(12.98,78.23))*.37+iC.r*.0137);vS=sd;vL=position;
       vT=id<.5?vec3(1.):(id<1.5||(id>10.5&&id<11.5))?unc(iC.r):id<2.5?unc(iC.g):id<3.5?unc(iC.b):id<4.5?hp(hi):id<6.5?vec3(1.):id<7.5?pow(vec3(floor(inn/256.),mod(floor(inn/16.),16.),mod(inn,16.))/15.,vec3(2.2)):id<8.5?mix(vec3(.03),sd<.3?vec3(.11,.05,.03):sd<.5?vec3(.03,.04,.07):vec3(.028),.85):id<9.5?vec3(1.):id<10.5?vec3(.012):hp(hi)*.25;
       {float y=position.y*1.15+1.,ph=sd*6.283,br=sin(uT*(1.25+sd*.4)+ph),up=smoothstep(md>.5?.5:.15,md>.5?1.3:1.7,y),ch=exp(-pow((y-(md>.5?1.02:1.30))/.17,2.));
       transformed+=normal*ch*(br*.5+.5)*.0042*step(-.02,position.z+.06);transformed.y+=up*ch*0.+up*br*.0008;
       float sw=sin(uT*.53+ph*2.)+.6*sin(uT*.91+ph);transformed.x+=up*up*sw*(md>.5?.0016:.0042);transformed.z+=up*up*sin(uT*.41+ph*3.)*(md>.5?.0022:.0032);}`);
     const lp=THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;','vec3 irradiance = dotNL * directLight.color;float rawNL=dot(geometryNormal,directLight.direction);vec3 irrD=mix(irradiance,saturate((vec3(rawNL)+gWrap)/(1.+gWrap))*directLight.color,step(.001,gWrap.r));').replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );','reflectedLight.directDiffuse += irrD * BRDF_Lambert( material.diffuseColor );');
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-      varying vec2 vU;varying vec3 vT,vL;varying float vAO,vS,vF;flat varying float vI;uniform sampler2D tSkin,tThing,tCloth;uniform mediump sampler2DArray tFab;
+      varying vec2 vU;varying vec3 vT,vL;varying float vAO,vS,vF;varying float vI;uniform sampler2D tSkin,tThing,tCloth;uniform mediump sampler2DArray tFab;
       vec3 gWrap=vec3(0.);float gId,gR,gSpec=1.,gFuzz=0.;vec3 gN=vec3(0.,0.,1.),gEm=vec3(0.);const float TL[9]=float[9](${TILE.map(x=>x.toFixed(2)).join()});
       vec3 bent(vec3 N,vec3 P,vec2 uv,vec3 t){vec3 a=dFdx(P),b=dFdy(P);vec2 c=dFdx(uv),d=dFdy(uv);vec3 e=cross(b,N),f=cross(N,a),T=e*c.x+f*d.x,B=e*c.y+f*d.y;float k=max(dot(T,T),dot(B,B));k=k<=0.?0.:inversesqrt(k);return normalize(T*t.x*k-B*t.y*k+N*max(t.z,.2));}
       float lm(vec3 c){return dot(c,vec3(.3,.55,.15));}`)

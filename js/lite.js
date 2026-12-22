@@ -1,7 +1,8 @@
 // Low-memory mode. Phones and tablets close a page that uses too much memory, which looks like the game resetting itself.
 // level 0: full detail. 1: phones and tablets: sharp textures and full effects, sized to fit their memory. 2 and 3: after a ride was cut off.
 import * as THREE from 'three';
-const K='metro-run',L='metro-lite3',get=k=>{try{return localStorage.getItem(k)}catch{return null}},set=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}};
+// fresh names since v2.8: cut-offs before that came from a fault that is gone, so they no longer hold the detail down
+const K='metro-run8',L='metro-lite4',get=k=>{try{return localStorage.getItem(k)}catch{return null}},set=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}};
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1&&/Mac|iPhone|iPad|Android/.test(navigator.userAgent);
 export const pref=()=>({high:1,mid:1,low:1}[get('metro-q2')]?get('metro-q2'):'high'),setPref=q=>set('metro-q2',q);
 // "Low" is the light version: simpler models and a shorter view, only ever used when somebody picks it
@@ -10,7 +11,7 @@ export const light=pref()==='low';
 // where it had got to, so that a cut-off can be explained
 export const lastStage=get('metro-stage')||'';set('metro-stage',null);
 const run=+get(K)||0,died=run>0&&Date.now()-run<9e5;set(K,null);
-let lv=Math.max(light?2:touch||(navigator.deviceMemory||8)<=4?1:0,Math.min(3,+get(L)||0));if(died){set('metro-lite-was',lv);lv=Math.min(3,lv+1);set(L,lv)}
+let lv=Math.max(light?2:touch||(navigator.deviceMemory||8)<=4?1:0,Math.min(3,+get(L)||0));if(died){set('metro-lite-was8',lv);lv=Math.min(3,lv+1);set(L,lv)}
 export const lite=lv,crashed=died;
 let riding=false;
 export const mark=on=>{riding=on;set(K,on?Date.now():null)};
@@ -19,7 +20,7 @@ addEventListener('pagehide',()=>set(K,null));document.addEventListener('visibili
 const born=Date.now();let said='';
 export const stage=t=>{said=t;set('metro-stage',t+', '+Math.round((Date.now()-born)/1000)+' s after opening, detail '+(light?'low':'level '+lite))};stage('starting');
 setInterval(()=>{if(riding&&!document.hidden)stage(said)},3000);
-export const undo=()=>set(L,+get('metro-lite-was')||null);
+export const undo=()=>set(L,+get('metro-lite-was8')||null);
 export const lower=()=>set(L,Math.min(3,lite+1)),clearLite=()=>set(L,null);
 // after the graphics card has its copy, the one in ordinary memory can go
 export const drop=t=>{t.onUpdate=()=>{t.onUpdate=null;const d=t.source.data;if(d&&d.data)d.data=null};return t};

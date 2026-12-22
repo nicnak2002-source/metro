@@ -4,13 +4,13 @@ import * as THREE from 'three';
 import {light} from './lite.js';
 import {frameView} from './cells.js';
 import {RT,GU,HOOKS,DAY} from './gfx_shared.js';
-import {SUN,sunDone} from './gfx_sun.js';
+import {SUN,sunDone,sunGL} from './gfx_sun.js';
 import {Meter} from './gfx_gpu.js';
 const VS='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',NC=10;
 const Mx=()=>new THREE.Matrix4(),halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=Math.floor(i/b)}return r};
 const LIN=`uniform float near,far;float lz(float d){return near*far/(far-d*(far-near));}`;
 export class Post{
-  constructor(r){this.r=r;this.q={ao:true,bloom:true,msaa:4};this.cam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);this.quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2));this.quad.frustumCulled=false;this.sc=new THREE.Scene();this.sc.add(this.quad);const M=(f,u,o={})=>{const U={};for(const k in u)U[k]={value:u[k]};return new THREE.ShaderMaterial({vertexShader:VS,fragmentShader:f,uniforms:U,depthTest:false,depthWrite:false,...o})},V3=()=>new THREE.Vector3(),V2=()=>new THREE.Vector2(),V4=()=>new THREE.Vector4();
+  constructor(r){this.r=r;sunGL(r.getContext());this.q={ao:true,bloom:true,msaa:4};this.cam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);this.quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2));this.quad.frustumCulled=false;this.sc=new THREE.Scene();this.sc.add(this.quad);const M=(f,u,o={})=>{const U={};for(const k in u)U[k]={value:u[k]};return new THREE.ShaderMaterial({vertexShader:VS,fragmentShader:f,uniforms:U,depthTest:false,depthWrite:false,...o})},V3=()=>new THREE.Vector3(),V2=()=>new THREE.Vector2(),V4=()=>new THREE.Vector4();
     this.lin=M(`uniform highp sampler2D tD;${LIN}void main(){ivec2 p=ivec2(gl_FragCoord.xy)*2,m=textureSize(tD,0)-1;float a=texelFetch(tD,min(p,m),0).x,b=texelFetch(tD,min(p+ivec2(1,1),m),0).x;gl_FragColor=vec4(lz(min(a,b)));}`,{tD:null,near:.1,far:1});
     this.ao=M(`varying vec2 vUv;uniform highp sampler2D tL;uniform vec4 pr;uniform vec2 res;uniform float fr,ns,nt;
       vec3 P(ivec2 c){c=clamp(c,ivec2(0),ivec2(res)-1);float z=texelFetch(tL,c,0).x;vec2 n=(vec2(c)+.5)/res*2.-1.;return vec3((n+pr.zw)*pr.xy*z,-z);}
@@ -97,7 +97,7 @@ export class Post{
   size(w,h){this.w=w;this.h=h;const H={type:THREE.HalfFloatType,depthBuffer:false};this.main?.depthTexture?.dispose();this.main?.dispose();this.main=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,samples:this.q.msaa});this.main.depthTexture=new THREE.DepthTexture(w,h,THREE.UnsignedIntType);this.main.depthTexture.minFilter=this.main.depthTexture.magFilter=THREE.NearestFilter;
     for(const k of['cT','aoT','aoB','vT'])this[k]?.dispose();this.hT?.forEach(b=>b.dispose());const hw=Math.max(2,w>>1),hh=Math.max(2,h>>1);this.cT=new THREE.WebGLRenderTarget(w,h,H);{const k=this.q.ao||this.q.msaa>0||this.q.taa;this.hT=[0,1].map(()=>new THREE.WebGLRenderTarget(k?w:2,k?h:2,H))}const A={type:THREE.UnsignedByteType,format:THREE.RedFormat,depthBuffer:false};this.aoT=new THREE.WebGLRenderTarget(hw,hh,A);this.aoB=new THREE.WebGLRenderTarget(hw,hh,A);this.vT=new THREE.WebGLRenderTarget(hw>>1,hh>>1,H);RT.half.setSize(hw,hh);RT.lin.setSize(hw,hh);
     this.bl?.forEach(b=>b.dispose());this.bl=[];let a=hw>>1,b=hh>>1;for(let i=0;i<(light?4:6);i++){this.bl.push(new THREE.WebGLRenderTarget(Math.max(2,a),Math.max(2,b),H));a>>=1;b>>=1}this.reset=true}
-  pass(m,t,clear=false){const r=this.r;this.quad.material=m;this.meter.add(t?t.width*t.height:this.w*this.h);r.setRenderTarget(t);const ac=r.autoClear;r.autoClear=clear;r.render(this.sc,this.cam);r.autoClear=ac}
+  pass(m,t,clear=false){const r=this.r;this.quad.material=m;this.meter.add(t?t.width*t.height:this.w*this.h);r.setRenderTarget(t);/* every pixel is about to be replaced, so the old ones need not be fetched from memory first */if(t&&!clear&&m.blending===THREE.NormalBlending&&!m.transparent){const g=r.getContext();g.invalidateFramebuffer(g.FRAMEBUFFER,[g.COLOR_ATTACHMENT0])}const ac=r.autoClear;r.autoClear=clear;r.render(this.sc,this.cam);r.autoClear=ac}
   cars(cam){const L=[],src=(typeof this.movers==='function'?this.movers():this.movers)||globalThis.pool||[],p=cam.position;for(const a of src){if(!a.t||!a.tm)continue;for(const c of a.tm.cars){const e=c.g.matrix.elements,d=(e[12]-p.x)**2+(e[13]-p.y)**2+(e[14]-p.z)**2;L.push([d,c])}}L.sort((a,b)=>a[0]-b[0]);this.all=L;return L.slice(0,NC)}
   render(scene,cam,ex,time){const r=this.r,q=this.q,taa=q.taa??(q.ao||q.msaa>0),ssr=q.ssr??(q.msaa>=4&&q.ao&&globalThis.G?.tier!==1&&globalThis.G?.tier!==0);
     const sh=r.shadowMap.autoUpdate;const dT=this.lastT<0?1:time-this.lastT;this.lastT=time;const mt=this.meter;mt.read();mt.start(this.w,this.h);cam.updateMatrixWorld();frameView(cam,this.h);mt.begin('sky');for(const f of HOOKS)f(cam,time,scene);

@@ -21,11 +21,13 @@ export function initTex(job,tier){W.wall.value=blank(16);W.wallN.value=blank(16)
 const uni=(s,L)=>{for(const k of L)s.uniforms[k]=({uNight:U.night,uWet:U.wet,uWin:W.winter,tFar:W.far,uFarB:W.farB,tW:W.wall,tWn:W.wallN,tG:W.grd,tGn:W.grdN,tSign:W.sign,tNo:W.noise})[k]};
 const HASH=`float h1(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}float h2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}`;
 // ------------------------------------------------------------------ buildings
+// Never use "flat" varyings here: the graphics layer of iPhones, iPads and Macs then copies the index list of every draw call on every frame into a
+// buffer of its own, which took hundreds of megabytes. The numbers are the same at all three corners of a triangle, so rounding gives them back exactly.
 let _arch;export function archMat(){return _arch??=(()=>{const m=new THREE.MeshStandardMaterial({color:'#fff',roughness:1,metalness:0});register(m,'ext');
   m.onBeforeCompile=s=>{uni(s,['uNight','uWet','tW','tWn','tSign','tNo']);
-    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 aU;attribute vec4 aT,aS;attribute vec2 aD;varying vec2 vQ;flat varying vec4 vS;flat varying vec2 vDm;varying vec4 vT;varying vec3 vWP,vWN;').replace('#include <begin_vertex>','#include <begin_vertex>\nvQ=aU;vS=aS;vDm=aD*.01;vT=vec4(pow(aT.rgb,vec3(2.2)),aT.a);vWP=(modelMatrix*vec4(position,1.)).xyz;vWN=normal;');
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 aU;attribute vec4 aT,aS;attribute vec2 aD;varying vec2 vQ,vDq;varying vec4 vSq,vT;varying vec3 vWP,vWN;').replace('#include <begin_vertex>','#include <begin_vertex>\nvQ=aU;vSq=aS;vDq=aD;vT=vec4(pow(aT.rgb,vec3(2.2)),aT.a);vWP=(modelMatrix*vec4(position,1.)).xyz;vWN=normal;');
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-varying vec2 vQ;flat varying vec4 vS;flat varying vec2 vDm;varying vec4 vT;varying vec3 vWP,vWN;uniform highp sampler2DArray tW,tWn;uniform sampler2D tSign,tNo;uniform float uNight,uWet;${HASH}
+varying vec2 vQ,vDq;varying vec4 vSq,vT;varying vec3 vWP,vWN;vec4 vS;vec2 vDm;uniform highp sampler2DArray tW,tWn;uniform sampler2D tSign,tNo;uniform float uNight,uWet;${HASH}
 const float SC[16]=float[16](2.5,1.,2.4,2.6,1.6,3.,1.6,4.,1.2,3.4,2.,3.,1.9,2.6,4.,2.4);
 const float RT[16]=float[16](1.,1.,1.,1.,1.,1.,1.,.8,1.,.95,.62,.72,.85,.95,.9,1.);
 const vec4 S0[16]=vec4[16](vec4(9.,0.,0.,0.),vec4(2.9,1.55,1.18,.95),vec4(2.45,1.05,1.6,.78),vec4(3.,1.75,1.25,.95),vec4(2.7,1.15,2.,.8),vec4(1.55,1.3,1.75,.95),vec4(1.5,1.44,3.1,.2),vec4(3.2,2.7,1.8,.95),vec4(3.2,1.95,1.3,.95),vec4(3.,1.25,1.9,.9),vec4(4.,1.1,3.4,1.9),vec4(1.6,1.45,2.2,.45),vec4(0.),vec4(0.),vec4(9.,9.,1.55,.72),vec4(0.));
@@ -34,7 +36,7 @@ float gGl,gRg;vec3 gN,gEm;
 vec4 no(vec2 p){return texture2D(tNo,p);}
 vec3 room(vec2 p,vec3 d,float w,float h,float dp,float id,out float dep){float tz=dp/max(d.z,.02),tx=((d.x>0.?w*.5:-w*.5)-p.x)/(abs(d.x)<1e-3?1e-3:d.x),ty=((d.y>0.?h:0.)-p.y)/(abs(d.y)<1e-3?1e-3:d.y);float t=min(tz,min(tx,ty));vec3 q=vec3(p,0.)+d*t;dep=q.z/dp;vec3 wc=mix(vec3(.72,.66,.55),vec3(.55,.62,.66),h1(id+3.));if(h1(id+5.)>.8)wc=vec3(.55,.3,.24);
   vec3 c=t==tz?wc:t==tx?wc*.8:(d.y>0.?vec3(.8):vec3(.2,.14,.1));if(t==tz){vec2 f=vec2(q.x/w+.5,q.y/h);float k=h1(floor(f.x*4.)+id*3.);if(f.y<.2+.5*k&&k>.35)c=mix(vec3(.16,.1,.07),vec3(.34,.33,.36),h1(k*77.));if(f.y>.45&&f.y<.75&&abs(fract(f.x*2.)-.5)<.2&&h1(id+floor(f.x*2.))>.5)c=vec3(.1,.13,.16);}return c*(1.-.45*dep);}
-void facade(inout vec4 dc){int lay=int(vS.x+.5),sty=int(vS.y+.5),fg=int(vS.w+.5);float sd=floor(vS.z+.5);vec3 N=normalize(vWN);vec2 hz=vec2(N.z,-N.x);float hl=length(hz);vec3 T=hl<.02?vec3(1.,0.,0.):vec3(hz.x/hl,0.,hz.y/hl),Bt=cross(N,T);
+void facade(inout vec4 dc){vS=floor(vSq+.5);vDm=floor(vDq+.5)*.01;int lay=int(vS.x+.5),sty=int(vS.y+.5),fg=int(vS.w+.5);float sd=floor(vS.z+.5);vec3 N=normalize(vWN);vec2 hz=vec2(N.z,-N.x);float hl=length(hz);vec3 T=hl<.02?vec3(1.,0.,0.):vec3(hz.x/hl,0.,hz.y/hl),Bt=cross(N,T);
   vec2 q=vQ,fw=max(fwidth(q),vec2(1e-4));float aa=max(fw.x,fw.y);vec3 V=normalize(vWP-cameraPosition);float dist=length(vWP-cameraPosition);
   vec4 n1=no(vWP.xz*.011+vWP.y*.017),n2=no((q+sd*3.7)*.21);gGl=0.;gEm=vec3(0.);
   if(sty==13){float pp=fract(q.x/.155),b=abs(pp-.5);float bar=step(.27,b*1.)*0.+step(b,.23),rail=step(abs(q.y-vDm.y*.12),.03)+step(abs(q.y-vDm.y*.85),.03);float top=vDm.y-abs(pp-.5)*.35;if(aa>.07){if(h2(floor(gl_FragCoord.xy))>.45+rail)discard;}else if((bar<.5||q.y>top)&&rail<.5)discard;}

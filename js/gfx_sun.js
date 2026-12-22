@@ -61,7 +61,10 @@ let n=0,key='',far=[],mid=[],off=[];
 // small and interior meshes stay out of the wide maps, where they would be under a texel or hidden by the bodyshell
 function sort(scene,sky){far=[];mid=[];const it=sky?.rts?.int?.texture;scene.traverse(o=>{if(!o.isMesh||!o.castShadow)return;const g=o.geometry;if(!g.boundingSphere)g.computeBoundingSphere();const e=o.matrixWorld.elements,r=g.boundingSphere.radius*Math.hypot(e[0],e[1],e[2]),m=Array.isArray(o.material)?o.material[0]:o.material,ins=it&&m?.envMap===it;if(r<1.6||ins)far.push(o);if(r<.55||ins)mid.push(o)})}
 export function sunDone(){for(const o of off)o.castShadow=true;off=[]}
-function filter(l,i){const s=l.shadow;if(s.gfI===i)return;s.gfI=i;const f=Object.getPrototypeOf(s).updateMatrices;s.updateMatrices=function(x){sunDone();const L=s.gfI===2?far:s.gfI===1?mid:null;if(L)for(const o of L)if(o.castShadow){o.castShadow=false;off.push(o)}return f.call(this,x)}}
+// the depth used while drawing a shadow map is of no use afterwards: three.js clears needsUpdate at the moment the map is finished and still in place
+let GLC=null;export const sunGL=g=>{GLC=g};
+function frugal(s){let v=s.needsUpdate;Object.defineProperty(s,'needsUpdate',{configurable:true,get:()=>v,set(x){if(v&&!x&&GLC&&s.map)GLC.invalidateFramebuffer(GLC.FRAMEBUFFER,[GLC.DEPTH_ATTACHMENT]);v=x}})}
+function filter(l,i){const s=l.shadow;if(s.gfI===i)return;if(!Object.getOwnPropertyDescriptor(s,'needsUpdate')?.get)frugal(s);s.gfI=i;const f=Object.getPrototypeOf(s).updateMatrices;s.updateMatrices=function(x){sunDone();const L=s.gfI===2?far:s.gfI===1?mid:null;if(L)for(const o of L)if(o.castShadow){o.castShadow=false;off.push(o)}return f.call(this,x)}}
 
 export function sunShadows(scene,cam,sky){const sun=scene.children.find(o=>o.isDirectionalLight&&!o.userData.gfx);if(!sun)return;const G=globalThis.G||{},t=T[G.tier??2],L=SUN.lights;
   if(sky){const l=sky.light,k=sun.userData.k;const r=k>0?Math.min(1,sun.intensity/k):1;sun.color.copy(l.color);sun.intensity=l.k*r;sun.userData.k=l.k;if(sun.intensity<.01)sun.intensity=0}

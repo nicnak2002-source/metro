@@ -12,7 +12,7 @@ export const seen=(x,y,z,r)=>!VIEW.on||inside(VIEW.pl,x,y,z,r);
 // ---- background work ----
 let WK=null,ids=0,busy=0;const CB=new Map();export const cellsBusy=()=>busy;
 const local=async(job,opt)=>{const C=await import('./cells_core.js');await C.ready;return C.build(job,opt)};
-function work(job,opt){busy++;const done=p=>p.finally(()=>busy--);
+let idle=0;function work(job,opt){busy++;/* without work for a few seconds the helpers go, and the memory they grew with them */const done=p=>p.finally(()=>{busy--;clearTimeout(idle);idle=setTimeout(()=>{if(busy||!WK)return;for(const w of WK)w.terminate();WK=null},5000)});
   if(!WK)try{WK=Array.from({length:lite?1:2},()=>{const w=new Worker(new URL('./cells_worker.js',import.meta.url),{type:'module'});w.n=0;w.onmessage=e=>{w.ok=true;const c=CB.get(e.data.id);if(!c)return;CB.delete(e.data.id);w.n--;if(e.data.job)c.job.back(e.data.job);e.data.err?c.no(new Error(e.data.err)):c.ok(e.data.o)};w.onerror=()=>{w.dead=true;for(const[i,c]of CB)if(c.w===w){CB.delete(i);local(c.job,c.opt).then(c.ok,c.no)}};return w})}catch{WK=[]}
   const w=WK.filter(w=>!w.dead).sort((a,b)=>a.n-b.n)[0];if(!w)return done(local(job,opt));w.n++;const id=ids++,go=opt.own&&w.ok;return done(new Promise((ok,no)=>{CB.set(id,{ok,no,w,job,opt});const{own,...q}=opt;w.postMessage({id,job:{P:job.P,A:job.A,I:job.I},opt:q,back:go},go?[job.P.buffer,job.I.buffer,...job.A.map(a=>a.a.buffer)]:[])}))}
 // Prepares a shape. It may be handed to meshes at once; attach() keeps those out of sight until the versions are there.
@@ -25,11 +25,15 @@ export function refine(g,opt={}){const u=g.userData;if(u.wait)return u.wait;cons
     let I=o.I;if(tail){const X=new I.constructor(I.length+tail.length);X.set(I);X.set(tail,I.length);u.sh=[I.length,tail.length];I=X}
     g.setIndex(new THREE.BufferAttribute(I,1));slim(g);g.setDrawRange(o.R[0],o.R[1]);u.ch={n:o.n,B:o.ball,R:o.R,E:o.E,L:o.E.length,big:I instanceof Uint32Array};u.kin?.forEach(m=>{m.visible=true});u.kin=null})}
 // ---- choosing what to draw ----
-const ST=new Int32Array(2048),CT=new Int32Array(2048),OF=new Int32Array(2048);let NR=0,MD=null;
+const MX=4096,ST=new Int32Array(MX),CT=new Int32Array(MX),OF=new Int32Array(MX),BI=new Int32Array(MX),BS=new Int32Array(MX),BL=new Uint8Array(MX);let NR=0,MD=null;
+// Neighbouring cells in the same version go out as one piece, but only in blocks of 2, 4, 8... cells that begin at a multiple of their size. The graphics
+// layer of iPhones, iPads and Macs reads through every new (start, length) once and remembers it for as long as the shape exists, so there may only be a
+// limited number of them. Free joining made new ones on every frame.
 function pick(m,c,pl,tol,flat,ex,ey,ez){const e=m.matrixWorld.elements,B=c.B,R=c.R,E=c.E,L=c.L;let n=0;
   for(let i=0;i<c.n;i++){const j=i*4,x=B[j],y=B[j+1],z=B[j+2],r=B[j+3],X=e[0]*x+e[4]*y+e[8]*z+e[12],Y=e[1]*x+e[5]*y+e[9]*z+e[13],Z=e[2]*x+e[6]*y+e[10]*z+e[14];if(!inside(pl,X,Y,Z,r))continue;
-    let a=tol;if(!flat){const d=Math.sqrt((X-ex)**2+(Y-ey)**2+(Z-ez)**2)-r;a*=d>.05?d:.05}let l=L-1;while(l>0&&E[l]>a)l--;const w=(i*L+l)*2,s=R[w],k=R[w+1];if(!k)continue;if(n&&ST[n-1]+CT[n-1]===s)CT[n-1]+=k;else if(n<2047){ST[n]=s;CT[n++]=k}}
-  return NR=n}
+    let a=tol;if(!flat){const d=Math.sqrt((X-ex)**2+(Y-ey)**2+(Z-ez)**2)-r;a*=d>.05?d:.05}let l=L-1;while(l>0&&E[l]>a)l--;const w=(i*L+l)*2;if(n===MX)break;ST[n]=R[w];CT[n]=R[w+1];BI[n]=i;BS[n]=1;BL[n++]=l;
+    for(;n>1;n--){const p=n-2,q=n-1,s=BS[p];if(s!==BS[q]||BL[p]!==BL[q]||BI[p]+s!==BI[q]||BI[p]&(2*s-1)||ST[p]+CT[p]!==ST[q])break;CT[p]+=CT[q];BS[p]=2*s}}
+  let k=0;for(let i=0;i<n;i++)if(CT[i]){ST[k]=ST[i];CT[k++]=CT[i]}return NR=k}
 const first=g=>{const d=g.drawRange;if(NR){d.start=ST[0];d.count=CT[0]}else{d.start=0;d.count=0}};
 // the first run goes out the ordinary way; the rest follow with everything still in place
 function rest(r,g){if(NR<2)return;const gl=r.getContext(),big=g.userData.ch.big,t=big?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,b=big?4:2;MD??=gl.getExtension('WEBGL_multi_draw')||0;let s=0;for(let i=1;i<NR;i++){OF[i]=ST[i]*b;s+=CT[i]}
