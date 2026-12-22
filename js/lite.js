@@ -7,18 +7,24 @@ export const pref=()=>({high:1,mid:1,low:1}[get('metro-q2')]?get('metro-q2'):'hi
 // "Low" is the light version: simpler models and a shorter view, only ever used when somebody picks it
 export const light=pref()==='low';
 // a ride that never said goodbye was killed by the browser
+// where it had got to, so that a cut-off can be explained
+export const lastStage=get('metro-stage')||'';set('metro-stage',null);
 const run=+get(K)||0,died=run>0&&Date.now()-run<9e5;set(K,null);
-let lv=Math.max(light?2:touch||(navigator.deviceMemory||8)<=4?1:0,Math.min(3,+get(L)||0));if(died){lv=Math.min(3,lv+1);set(L,lv)}
+let lv=Math.max(light?2:touch||(navigator.deviceMemory||8)<=4?1:0,Math.min(3,+get(L)||0));if(died){set('metro-lite-was',lv);lv=Math.min(3,lv+1);set(L,lv)}
 export const lite=lv,crashed=died;
 let riding=false;
 export const mark=on=>{riding=on;set(K,on?Date.now():null)};
 setInterval(()=>{if(riding&&!document.hidden)set(K,Date.now())},20000);
 addEventListener('pagehide',()=>set(K,null));document.addEventListener('visibilitychange',()=>{if(riding)set(K,document.hidden?null:Date.now())});
+const born=Date.now();let said='';
+export const stage=t=>{said=t;set('metro-stage',t+', '+Math.round((Date.now()-born)/1000)+' s after opening, detail '+(light?'low':'level '+lite))};stage('starting');
+setInterval(()=>{if(riding&&!document.hidden)stage(said)},3000);
+export const undo=()=>set(L,+get('metro-lite-was')||null);
 export const lower=()=>set(L,Math.min(3,lite+1)),clearLite=()=>set(L,null);
 // after the graphics card has its copy, the one in ordinary memory can go
 export const drop=t=>{t.onUpdate=()=>{t.onUpdate=null;const d=t.source.data;if(d&&d.data)d.data=null};return t};
 const gone=function(){this.array=null};
-export const slim=(g,ix=true)=>{if(!g.boundingSphere)g.computeBoundingSphere();for(const q of[ix&&g.index,...Object.values(g.attributes)]){const a=q&&(q.isInterleavedBufferAttribute?q.data:q);if(a&&!a.isInstancedBufferAttribute&&!a.isInstancedInterleavedBuffer&&a.usage===THREE.StaticDrawUsage)a.onUpload(gone)}return g};
+export const slim=(g,ix=true,pos=true)=>{if(!g.boundingSphere)g.computeBoundingSphere();for(const q of[ix&&g.index,...Object.entries(g.attributes).filter(e=>pos||e[0]!=='position').map(e=>e[1])]){const a=q&&(q.isInterleavedBufferAttribute?q.data:q);if(a&&!a.isInstancedBufferAttribute&&!a.isInstancedInterleavedBuffer&&a.usage===THREE.StaticDrawUsage)a.onUpload(gone)}return g};
 // Instanced and plain meshes need different shaders. When both share one material the renderer works its settings out again
 // for every object on every frame, so instanced meshes get a twin that reads everything through to the original.
 const twins=new WeakMap();let tid=1e6;

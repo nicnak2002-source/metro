@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {lite,light,crashed,mark,lower,gpu,clearLite,pref,setPref} from './lite.js';
+import {lite,light,crashed,mark,lower,gpu,clearLite,pref,setPref,stage,lastStage,undo} from './lite.js';
 import {HOOKS} from './gfx_shared.js';
 import {loadNet,NET,LINE} from './net.js';
 import {Traffic,initTraffic,PROFILE,localClock,destOf,stateAt} from './traffic.js';
@@ -17,7 +17,7 @@ import {city,startCity,stopCity,updateCity,cityCredit} from './city3d.js';
 import {MetroMap} from './map.js';
 import {A,S,startAudio,setVolume,say} from './audio.js';
 const $=i=>document.getElementById(i),body=document.body,clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const pb=(f,t)=>{$('pb').style.width=f*100+'%';if(t)$('pl').textContent=t};const tick=()=>new Promise(r=>setTimeout(r,0));
+const pb=(f,t)=>{$('pb').style.width=f*100+'%';if(t){$('pl').textContent=t;stage(t.toLowerCase())}};const tick=()=>new Promise(r=>setTimeout(r,0));
 let renderer,scene,cam,sky,post,map,mini,tr,sun,hemi,spot,spill,sigs=[];
 const G={mode:'load',offset:0,sel:null,focus:null,view:'saloon',yaw:0,pitch:0,walk:{u:20,x:.0,sit:false},plat:null,drive:null,tun:0,q:'auto',wx:'cloud',time:0,shake:0};
 window.G=G;
@@ -41,9 +41,9 @@ async function boot(){
   tr=new Traffic();G.tr=tr;buildSignals();map=new MetroMap($('map'),ov,{pick:h=>h?.train?select({train:h.train.id}):h?.station?select({station:h.station.c}):select(null)});mini=new MetroMap($('minimap'),ov,{mini:true});map.resize();map.fit();G.map=map;
   pb(.75,'Loading materials');let n=0;const all=[...loads];all.forEach(p=>p.then(()=>pb(.75+.22*(++n/all.length))));await Promise.race([Promise.all(all),new Promise(r=>setTimeout(r,25000))]);
   await Promise.race([pollLive(),new Promise(r=>setTimeout(r,4500))]);setLight(true);ui();tr.update(simNow(),0);pb(1);$('load').style.opacity=0;setTimeout(()=>$('load')?.remove(),520);setMode('map');map.fit();requestAnimationFrame(loop);window.done=1;
-  if(crashed)notice('The game was cut off last time, probably because the browser ran out of memory. Detail is now lower so it can keep running.','OK',()=>{});
+  if(crashed)notice('The game stopped suddenly last time, so it now uses less detail to keep running. If you closed it yourself, you can put the detail back.'+(lastStage?' It stopped at: '+lastStage+' (v2.6).':''),'OK',()=>{},'I closed it myself',()=>{undo();location.reload()});
   $('gl').addEventListener('webglcontextlost',e=>{e.preventDefault();mark(false);lower();notice('The graphics stopped because this device ran out of memory. Restart with less detail to carry on.','Restart',()=>location.reload())})}
-function notice(t,b,f){const d=$('notice');d.querySelector('p').textContent=t;const k=d.querySelector('button');k.textContent=b;k.onclick=()=>{d.close();f()};d.open||d.showModal()}
+function notice(t,b,f,b2,f2){const d=$('notice');d.querySelector('p').textContent=t;const k=d.querySelector('button');k.textContent=b;k.onclick=()=>{d.close();f()};let z=d.querySelector('.two');z?.remove();if(b2){z=k.cloneNode();z.className='two';z.style.marginLeft='8px';z.textContent=b2;z.onclick=()=>{d.close();f2()};k.after(z)}d.open||d.showModal()}
 // ------------------------------------------------------------------ quality, light, weather
 // phones run High with the middle set of effects; nothing but the player's own choice of Low leads to the plain look
 const tierOf=q=>q==='low'||lite>2?0:q==='mid'||lite||G.slow?1:2;
@@ -122,21 +122,24 @@ function card(){const s=G.sel;if(!s)return;const C=$('card');if(s.train){const t
     C.style.setProperty('--c',l.color);C.style.setProperty('--i',l.ink);if(C._h!==html){C.innerHTML=html;C._h=html}}
   else{const c=s.station,cs=c==='MTS'||c==='MTW'?['MTS','MTW']:[c];const rows=cs.flatMap(q=>tr.board(q,simNow())).sort((a,b)=>a.eta-b.eta).slice(0,7);const html=`<div class="hd"><h2>${esc(NET.names[c])}</h2><p>${NET.ug.has(c)?'Underground':'Surface'} station</p></div><button class="x" data-a="x" aria-label="Close">×</button><div style="padding:8px 0">${rows.map(r=>`<div class="dep" style="--c:${LINE[r.k[0]].color}"><i></i><b>${esc(r.dest)}</b><span>${mmss(r.eta)}</span></div>`).join('')||'<p class="none">No trains due in the next 40 minutes.</p>'}</div><div class="act"><button class="p" data-a="stand">Stand on the platform</button></div>`;C.style.setProperty('--c','#ffc700');C.style.setProperty('--i','#141517');if(C._h!==html){C.innerHTML=html;C._h=html}}}
 // build every shader the scene needs while the screen is still dark, then draw a few hidden frames so textures are uploaded too
-const fadeT=(t='')=>{$('fadet').textContent=t};
+const fadeT=(t='')=>{$('fadet').textContent=t;if(t)stage(t.toLowerCase())};
 // scenery that arrives during a ride stays hidden until its shaders have been built in the background, so nothing freezes
 G.prep=o=>{if(G.mode==='map'||G.hold||window.TEST||!post.main)return;const L=[];o.traverse(q=>{if(q.isMesh){L.push([q,q.layers.mask]);q.layers.mask=0}});if(!L.length)return;const show=()=>{for(const[q,m]of L)q.layers.mask=m;L.length=0};
   try{const t=renderer.getRenderTarget();renderer.setRenderTarget(post.main);const p=renderer.compileAsync(o,cam,scene);renderer.setRenderTarget(t);p.then(show,show);setTimeout(show,3000)}catch(e){console.warn(e);show()}};
-async function warm(){if(G.wantSlow&&!G.slow){G.slow=1;store('metro-slow','1');setLv(0);setQuality(G.q)}await gpu.flush();fadeT('Preparing the graphics');const wait=ms=>new Promise(r=>setTimeout(r,ms));try{for(const f of HOOKS)f(cam,G.time,scene);const o=renderer.getRenderTarget();renderer.setRenderTarget(post.main);const p=renderer.compileAsync(scene,cam);renderer.setRenderTarget(o);await Promise.race([p,wait(15000)])}catch(e){console.warn(e)}
+async function warm(){if(G.wantSlow&&!G.slow){G.slow=1;store('metro-slow','1');setLv(0);setQuality(G.q)}await gpu.flush();fadeT('Preparing the graphics');const wait=ms=>new Promise(r=>setTimeout(r,ms));try{for(const f of HOOKS)f(cam,G.time,scene);const o=renderer.getRenderTarget();renderer.setRenderTarget(post.main);renderer.setRenderTarget(o);
+    // a few materials at a time: building all of them at once takes a phone to its memory limit
+    const M=new Map();scene.traverse(q=>{if(q.material)for(const m of[q.material].flat())(M.get(m)||M.set(m,[]).get(m)).push(q)});const L=[...M.values()],n=lite?3:12,t0=performance.now();
+    for(let i=0;i<L.length;i+=n){const S=new Set(L.slice(i,i+n).flat()),x=renderer.getRenderTarget();renderer.setRenderTarget(post.main);const p=renderer.compileAsync({traverse:f=>S.forEach(f),traverseVisible(){}},cam,scene);renderer.setRenderTarget(x);if(performance.now()-t0<25000)await Promise.race([p,wait(8000)]);if(i%(n*4)===0)fadeT('Preparing the graphics '+Math.round(i/L.length*100)+'%')}}catch(e){console.warn(e)}
   G.warm=0;for(let i=0;i<60&&G.warm<3;i++)await wait(50);G.warm=null}
 async function fade(fn){$('fade').classList.add('on');fadeT();await new Promise(r=>setTimeout(r,380));fn();fadeT('Loading the scenery');
   // hold the fade until the scenery round the camera exists
-  const t0=performance.now();G.hold=true;await new Promise(r=>{const w=()=>{if((G.left===0&&performance.now()-t0>250)||performance.now()-t0>(window.TEST?90000:14000))r();else setTimeout(w,60)};setTimeout(w,120)});await warm();G.hold=false;G.t0=performance.now();fadeT();$('fade').classList.remove('on')}
+  const t0=performance.now();G.hold=true;await new Promise(r=>{const w=()=>{if((G.left===0&&performance.now()-t0>250)||performance.now()-t0>(window.TEST?90000:14000))r();else setTimeout(w,60)};setTimeout(w,120)});await warm();G.hold=false;G.t0=performance.now();fadeT();stage('riding');$('fade').classList.remove('on')}
 function enter(t,view='saloon'){startAudio();fade(()=>{leave();tr.trains.set(t.id,t);G.focus=t;G.next=null;setMode('ride');setView(view);strip(t);if(view==='saloon'){G.walk={u:17.4,x:.88,sit:false,seat:null};sitDown()}announce(t,true)})}
 function drive(t){startAudio();fade(()=>{leave();tr.trains.set(t.id,t);G.focus=t;setMode('ride');takeOver(t);body.dataset.drive=1;G.view='cab';setView('cab');strip(t);msg(HELP,5200)})}
 function stand(c,dir){startAudio();fade(()=>{leave();const P=PLAT[c+(dir||'in')]||PLAT[c+'out'];G.plat={c,P,u:P.L*.42,x:2.6};G.yaw=P.sg>0?Math.PI*.5+.5:-Math.PI*.5-.5;G.pitch=-.03;setMode('platform');G.view='platform';setView('platform')})}
 function leave(){if(G.focus)release(G.focus);G.focus=null;G.plat=null;delete body.dataset.drive}
 function toMap(){leave();try{speechSynthesis.cancel()}catch{}setMode('map');A.ready&&[A.own,A.other].forEach(o=>o.update({v:0,eff:0,level:0,tunnel:0,inside:0},.1))}
-function setMode(m){G.mode=m;mark(m==='ride'||m==='platform');body.dataset.mode=m;$('hud').hidden=m==='map';if(m==='map'){map.resize();map.dirty=true}}
+function setMode(m){G.mode=m;mark(m==='ride'||m==='platform');body.dataset.mode=m;if(m==='map')stage('map');$('hud').hidden=m==='map';if(m==='map'){map.resize();map.dirty=true}}
 const VIEWS=[['cab','Cab','1'],['saloon','Saloon','2'],['chase','Outside','3'],['track','Trackside','4']];
 function setView(v){G.view=v;G.fixed=null;if(v!=='platform'){G.yaw=v==='saloon'?0:v==='chase'?.5:0;G.pitch=v==='chase'?.16:-.02}
   const drv=!!G.focus?.player;const L=G.mode==='platform'?[['swap','Other platform','P'],['board','Board train','E'],['map','Map','M']]:[...VIEWS,...(v==='saloon'?[['sit','Sit or stand','C'],['off','Get off here','E']]:[]),...(!drv?[['take','Take the controls','T']]:[]),['map','Map','M']];

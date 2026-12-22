@@ -28,7 +28,9 @@ function fill(b,lv){let o=0;const{G,info,P,N,U,I}=W,p=P.array,q=N.array,u=U.arra
     for(let c=0;c<5;c++){const d=un(b,o,n);o+=n*2;let s=0;for(let k=0;k<n;k++){s+=(d[k]>>>1)^-(d[k]&1);if(c<3)p[(v+k)*4+c]=s*8;else u[(v+k)*2+c-3]=s*16}}
     let a=0,e=0,w=0;for(let k=0;k<n;k++){a=(a+b[o+k])<<24>>24;e=(e+b[o+n+k])<<24>>24;w=(w+b[o+2*n+k])<<24>>24;let X=a/127,Y=e/127,Z=1-Math.abs(X)-Math.abs(Y);if(Z<0){const t=X;X=(1-Math.abs(Y))*(t<0?-1:1);Y=(1-Math.abs(t))*(Y<0?-1:1)}const L=127/Math.hypot(X,Y,Z),h=(v+k)*4;q[h]=X*L;q[h+1]=Y*L;q[h+2]=Z*L;q[h+3]=Math.min(127,w*4.1);p[h+3]=b[o+3*n+k]}
     o+=n*4}
-  P.needsUpdate=N.needsUpdate=U.needsUpdate=I.needsUpdate=true}
+  P.needsUpdate=N.needsUpdate=U.needsUpdate=I.needsUpdate=true;
+  // nothing more to add: the graphics chip's copy is enough
+  if(lite>1||lv.includes(0))for(const a of[P,N,U,I])a.onUpload(function(){this.array=new this.array.constructor(0)})}
 const TX={skin:{value:null},things:{value:null},cloth:{value:null},fabric:{value:null}},UT={value:0};
 const tex=(f,srgb)=>etc?etcTex('people_'+f,{srgb}).ready:new THREE.TextureLoader().loadAsync('tex/people_'+f).then(t=>{const m=t.image,z=(window.G?.tier??2)<2&&m.width>2048?.5:1;if(z<1){const c=document.createElement('canvas');c.width=m.width*z;c.height=m.height*z;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(m,0,0,c.width,c.height);t.image=c}t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=8;t.flipY=false;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;return t});
 export async function loadPeople(){
