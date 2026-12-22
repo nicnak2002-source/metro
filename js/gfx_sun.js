@@ -54,7 +54,7 @@ C.lights_fragment_begin=s.slice(0,i)+`#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_
 #endif
 `+s.slice(j)}
 // half width of each map in metres, per quality tier, and how often it is redrawn
-const T=[[[45,1024,1]],lite?[[22,1536,1],[110,1536,3]]:[[22,2048,1],[110,2048,2]],[[14,2048,1],[58,2048,1],[300,2048,16]]];
+const T=[[[45,1024,1]],lite?[[22,1536,1],[110,1536,3]]:[[22,2048,1],[110,2048,3]],[[14,2048,1],[58,2048,2],[300,2048,16]]];
 export const SUN={lights:[],on:false};
 const V=new THREE.Vector3(),W=new THREE.Vector3(),M=new THREE.Matrix4(),Z=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0);
 let n=0,key='',far=[],mid=[],off=[];
@@ -72,7 +72,7 @@ export function sunShadows(scene,cam,sky){const sun=scene.children.find(o=>o.isD
   if(n%16===3||n<2)sort(scene,sky);
   L.forEach((l,i)=>{filter(l,i);const[h,sz,ev]=t[i],s=l.shadow,D=i===2?1100:i===1||t.length===1?520:260;if(i){l.color.copy(sun.color);l.intensity=sun.intensity}
     if(s.mapSize.x!==sz){s.mapSize.set(sz,sz);s.map?.dispose();s.map=null}const c=s.camera;if(c.right!==h||c.far!==D){Object.assign(c,{left:-h,right:h,top:h,bottom:-h,near:1,far:D});c.updateProjectionMatrix()}
-    const tx=2*h/sz;s.bias=-(.05+tx*.9)/D;s.normalBias=.012+tx*.55;s.radius=t.length>1?D*soft/(2*h):0;s.autoUpdate=false;const due=SUN.on&&(n%ev===(i===2?3:0)%ev||n<2||back||!s.map)||!l.userData.c;
+    const tx=2*h/sz;s.bias=-(.05+tx*.9)/D;s.normalBias=.012+tx*.55;s.radius=t.length>1?D*soft/(2*h):0;s.autoUpdate=false;const due=SUN.on&&(n%ev===(i===2?3:i)%ev||n<2||back||!s.map)||!l.userData.c;
     if(due){s.needsUpdate=true;V.copy(cam.position).addScaledVector(Z,h*.62);const a=Math.round(V.dot(X)/tx)*tx,b=Math.round(V.dot(Y)/tx)*tx,d=V.dot(W);V.set(0,0,0).addScaledVector(X,a).addScaledVector(Y,b).addScaledVector(W,d);l.userData.c=V.clone();l.userData.D=D}
     // direction must stay exact, so target and light always move together; a map drawn earlier keeps its own matrix
     l.target.position.copy(l.userData.c);l.position.copy(l.userData.c).addScaledVector(W,D*.62);l.updateMatrixWorld();l.target.updateMatrixWorld()});n++}

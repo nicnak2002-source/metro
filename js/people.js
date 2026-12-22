@@ -10,7 +10,7 @@ const LEG={jeans:hex(['414b5a','2b3340','1f2125','68727f','37414f']),slim:hex(['
 const ACC=hex(['7d7f82','a3782e','5a2129','d3cabb','2a4036','2b5a63','262b39','8a5a4a','2e2e33','9a8f80']),INN=hex(['d8d6d0','8d9196','2b313f','8fa3b8','5a2a30','303236']);
 const HP=hex(['17120f','2a1d15','3e2a1c','5a3d27','7a5a3a','a88a5c','c6ab78','74402a','8f8c88','c9c6c0','0e0c0b','4b4a49','4a3022']);
 const HAIR=[[2,3,1,4],[2,3,12,1],[8,9,11],[9,8,9],[10,0],[0,10],[3,4,2],[0,10],[0,1],[5,6,4],[8],[0],[10,0],[7,3,7]];
-import {lite,etc,etcTex} from './lite.js';
+import {lite,etc,etcTex,gpu} from './lite.js';
 let W=null,ready=0;
 const unz=async u=>{const r=await fetch(u);return new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())};
 function setup(j){
@@ -35,6 +35,7 @@ export async function loadPeople(){
   const[j,b,s,t,c,f]=await Promise.all([fetch('data/people.json').then(r=>r.json()),unz('data/people_1.bin'),tex('skin.jpg',1),tex('things.webp',1),tex('cloth.webp'),tex('fabric.webp')]);
   setup(j);fill(b,[1,2]);TX.skin.value=s;TX.things.value=t;TX.cloth.value=c;
   if(etc){f.wrapS=f.wrapT=THREE.RepeatWrapping;TX.fabric.value=f}else{const n=512,NL=9,cv=document.createElement('canvas');cv.width=n;cv.height=n*NL;const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(f.image,0,0);const a=new THREE.DataArrayTexture(new Uint8Array(x.getImageData(0,0,n,n*NL).data.buffer),n,n,NL);a.wrapS=a.wrapT=THREE.RepeatWrapping;a.minFilter=THREE.LinearMipmapLinearFilter;a.magFilter=THREE.LinearFilter;a.generateMipmaps=true;a.anisotropy=8;a.needsUpdate=true;TX.fabric.value=a;f.dispose()}
+  if(!etc)for(const x of[s,t,c,TX.fabric.value])gpu.later(x);
   if(lite>1)return;const hi=unz('data/people_0.bin').then(b=>{fill(b,[0]);ready=1});if(navigator.webdriver)await hi;
 }
 const VP=`attribute float pid,ao;varying vec2 vU;varying vec3 vT,vL;varying float vAO,vS,vF;flat varying float vI;uniform float uT;

@@ -39,7 +39,9 @@ export function etcTex(file,{srgb,repeat,aniso=8}={}){const name=file.split('/')
     // the graphics chip now holds a copy for every user of these pixels
     for(const x of m)x.data=null;return t}).catch(e=>{console.warn('texture',name,e);return t});return t}
 // three at a time, and straight on to the graphics chip, so they never pile up in memory
-let up;export const gpu={init:null,up:new Promise(r=>up=r),start(f){this.init=f;up()}};let busy=0;const wait=[];const turn=async f=>{if(busy>2)await new Promise(r=>wait.push(r));busy++;try{return await f()}finally{busy--;wait.shift()?.()}};
+let up;export const gpu={init:null,up:new Promise(r=>up=r),start(f){this.init=f;up();setInterval(()=>this.step(),40)},
+  // plain images wait in line and go to the graphics chip one by one while loading, not in the middle of a ride
+  line:[],later(t){this.line.push(t)},step(){const t=this.line.shift();if(t&&t.image)try{this.init(t)}catch{}},async flush(){let n=0;while(this.line.length){this.step();if(++n%4===0)await new Promise(r=>setTimeout(r))}}};let busy=0;const wait=[];const turn=async f=>{if(busy>2)await new Promise(r=>wait.push(r));busy++;try{return await f()}finally{busy--;wait.shift()?.()}};
 // a second texture over the same pixels, with its own repeat
 export const etcClone=t=>{if(t.sent)return t.again();const x=t.clone();t.kin.push(x);x.ready=t.ready.then(()=>x);return x};
 // a page that dies while it is still loading counts as cut off too
