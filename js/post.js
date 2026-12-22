@@ -2,6 +2,7 @@
 // rigid-body reprojection of the trains -> bloom -> automatic exposure, white balance and a film-like tone curve.
 import * as THREE from 'three';
 import {light} from './lite.js';
+import {frameView} from './cells.js';
 import {RT,GU,HOOKS,DAY} from './gfx_shared.js';
 import {SUN,sunDone} from './gfx_sun.js';
 import {Meter} from './gfx_gpu.js';
@@ -99,8 +100,8 @@ export class Post{
   pass(m,t,clear=false){const r=this.r;this.quad.material=m;this.meter.add(t?t.width*t.height:this.w*this.h);r.setRenderTarget(t);const ac=r.autoClear;r.autoClear=clear;r.render(this.sc,this.cam);r.autoClear=ac}
   cars(cam){const L=[],src=(typeof this.movers==='function'?this.movers():this.movers)||globalThis.pool||[],p=cam.position;for(const a of src){if(!a.t||!a.tm)continue;for(const c of a.tm.cars){const e=c.g.matrix.elements,d=(e[12]-p.x)**2+(e[13]-p.y)**2+(e[14]-p.z)**2;L.push([d,c])}}L.sort((a,b)=>a[0]-b[0]);this.all=L;return L.slice(0,NC)}
   render(scene,cam,ex,time){const r=this.r,q=this.q,taa=q.taa??(q.ao||q.msaa>0),ssr=q.ssr??(q.msaa>=4&&q.ao&&globalThis.G?.tier!==1&&globalThis.G?.tier!==0);
-    const sh=r.shadowMap.autoUpdate;const dT=this.lastT<0?1:time-this.lastT;this.lastT=time;const mt=this.meter;mt.read();mt.start(this.w,this.h);mt.begin('sky');for(const f of HOOKS)f(cam,time,scene);
-    cam.updateMatrixWorld();const P0=cam.projectionMatrix.clone(),I0=cam.projectionMatrixInverse.clone(),V=cam.matrixWorldInverse,W=cam.matrixWorld;
+    const sh=r.shadowMap.autoUpdate;const dT=this.lastT<0?1:time-this.lastT;this.lastT=time;const mt=this.meter;mt.read();mt.start(this.w,this.h);cam.updateMatrixWorld();frameView(cam,this.h);mt.begin('sky');for(const f of HOOKS)f(cam,time,scene);
+    const P0=cam.projectionMatrix.clone(),I0=cam.projectionMatrixInverse.clone(),V=cam.matrixWorldInverse,W=cam.matrixWorld;
     const L=this.cars(cam),near=L[0]&&this.prevCar.get(L[0][1]),mv=this.pos.distanceTo(cam.position);
     // a cut is a jump that neither the ground nor the nearest car explains
     let cut=this.reset||dT<0||dT>.45||!this.pP.elements[0]||Math.abs(this.pP.elements[5]/P0.elements[5]-1)>.12;if(!cut&&mv>3.5)cut=true;if(this.lastScene!==scene)cut=true;this.lastScene=scene;const keep=cut||!taa?0:1;

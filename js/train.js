@@ -2,10 +2,11 @@
 // this file unpacks it, owns the materials and moves the cars, doors, wheels, pantograph and driver's handle.
 // Local frame per car: +x right, +y up from rail head, -z towards the front of the car.
 import * as THREE from 'three';
-import {slim,light,etc,etcClone} from './lite.js';
+import {slim,lite,light,etc,etcClone} from './lite.js';
 import {canvas,ctex} from './geo.js';
 import {pbr,glow,register,U,texture} from './materials.js';
 import {buildPeople,peopleMaterial,alignGrips} from './people.js';
+import {refine,attach,attachMany,seen,VIEW} from './cells.js';
 export const CARS=[12.7,11.5,11.5,11.5,12.7],LEN=59.9,FLOOR=.96,DOOR_W=1.4,SEAT_Y=.445;
 export const mat={};
 // ---- packed meshes: 16-bit positions, octahedral normals and baked colour planes, all delta coded and gzipped ----
@@ -23,7 +24,11 @@ function geom(g){
   const big=n>65535,c=new(big?Uint32Array:Uint16Array)(b,o+g.i,g.t*3),I=new(big?Uint32Array:Uint16Array)(g.t*3+(g.sn||0));let hw=0;for(let i=0;i<c.length;i++){const v=hw-c[i];I[i]=v;if(v===hw)hw++}
   if(g.sn){const e=new Int32Array(b,o+g.s,g.sn);let v=0;for(let i=0;i<g.sn;i++){v+=e[i];I[g.t*3+i]=v}G.setDrawRange(0,g.t*3);G.userData.sh=[g.t*3,g.sn]}
   G.setIndex(new THREE.BufferAttribute(I,1));return slim(G)}
-const memo={};const part=name=>{if(!memo[name]){memo[name]=Object.entries(PACK.h.g[name].m).map(([m,g])=>[m,geom(g)]);if(Object.keys(memo).length===Object.keys(PACK.h.g).length)PACK.b=null}return memo[name]};
+const memo={};const part=name=>{if(!memo[name]){memo[name]=Object.entries(PACK.h.g[name].m).map(([m,g])=>[m,geom(g)]);}return memo[name]};
+// the packed file can go once the first train has been put together
+export const unpacked=()=>{PACK.b=null};
+// simpler versions of the larger parts: how finely each is divided so that only what is in the picture is drawn
+const CUT={iu:{max:2500,min:.4},paint:{max:3500,min:1},xu:{max:3500,min:1}},BIG=900,many=g=>{if(g.index.count>BIG||g.userData.wait){refine(g,{max:1e9,errs:[0,.0015,.003,.006,.012,.025,.05,.1]});return true}return false};
 // ---- shading: albedo, roughness and metalness per vertex, baked lamp light (r) and sky openness (g) ----
 export const T={led:{value:1},day:{value:new THREE.Color(1,1,1)},night:U.night,wet:U.wet,grime:{value:null}};
 const HEAD=`varying vec4 vTC,vTB;varying vec3 vP,vPN;`;
@@ -113,36 +118,37 @@ export let D=null;let TPL=null;
 // shadows are drawn from a coarse index list over the same points
 const coarse=o=>{const s=o.geometry.userData.sh;if(!s)return o;const g=o.geometry,n=s[0];o.onBeforeShadow=()=>g.setDrawRange(s[0],s[1]);o.onAfterShadow=()=>g.setDrawRange(0,n);return o};
 const NOSHADOW=new Set(['sign','ads','floor','strip']),INT=new Set(['iu','floor','moq','sign','ads','route','info','hmi','hmi2','cctv','strip','glassI','glassS','gwsI','blind','btn','btnR']);
-function meshes(name,pick,end){const G=new THREE.Group();for(const[k,g]of part(name)){if(!pick(k))continue;
+function meshes(name,pick,end,out){const G=new THREE.Group();for(const[k,g]of part(name)){if(!pick(k))continue;
     let m=k==='paint'?(name.startsWith('cab')?mat.paintC:mat.paint):k==='dest'?(end==='rear'?D.destR.m:D.destF.m):D[k]?D[k].m:mat[k];
     if(end==='rear'&&(k==='head'||k==='head2'||k==='drl'))m=mat.lampOff;if(end==='front'&&k==='tail')m=mat.lampOff;
     if(name.endsWith('0')&&(k==='glass'||k==='gws'))m=mat.glassX;
-    const o=new THREE.Mesh(g,m);o.castShadow=!m.transparent&&!m.userData.noCast&&!NOSHADOW.has(k)&&!(light&&INT.has(k));o.receiveShadow=true;o.matrixAutoUpdate=false;o.userData.shared=true;if(m.userData.order&&m.transparent)o.renderOrder=m.userData.order;G.add(coarse(o))}return G}
+    const o=new THREE.Mesh(g,m);o.castShadow=!m.transparent&&!m.userData.noCast&&!NOSHADOW.has(k)&&!(light&&INT.has(k));o.receiveShadow=true;o.matrixAutoUpdate=false;o.userData.shared=true;if(m.userData.order&&m.transparent)o.renderOrder=m.userData.order;
+    if(!m.transparent&&(g.userData.wait||g.index.count>BIG*3)){refine(g,CUT[k]||{max:4000,min:1});g.userData.sh=null;attach(o,out||1);if(INT.has(k))o.userData.sf=2}else coarse(o);G.add(o)}return G}
 function init(){initMats();D=displays();TPL={}}
-const lodSet=(L,o,d)=>{L.addLevel(o,d,.06)};
+const lodSet=(L,o,d)=>{L.addLevel(o,d,.06)},d0=c=>c.doors[0];
 export class Train{
   constructor(full=true){
-    if(!TPL)init();this.full=full;this.group=new THREE.Group();this.cars=[];this.doorT=[0,0];this.dist=0;this.spin=0;
+    if(!TPL)init();this.full=full;this.group=new THREE.Group();this.group.name='train';this.cars=[];this.doorT=[0,0];this.dist=0;this.spin=0;
     const near=full?1:.5;
     [['cab','front'],['mid'],['panto'],['mid'],['cab','rear']].forEach(([k,end],i)=>{
       const c=new THREE.Group();c.matrixAutoUpdate=false;this.group.add(c);const h=PACK.h.g[k+2],cab=k==='cab';
       const X=new THREE.LOD(),I=new THREE.LOD(),ex=q=>!INT.has(q)||q==='btn',it=q=>INT.has(q)&&q!=='btn';
-      lodSet(X,meshes(k+2,ex,end),0);lodSet(X,meshes(k+1,ex,end),26*near);lodSet(X,meshes(k+0,()=>true,end),full?120:75);
-      if(full)lodSet(I,meshes(k+2,it,end),0);lodSet(I,meshes(k+1,it,end),full?9:0);lodSet(I,new THREE.Group(),full?120:75);
+      lodSet(X,meshes(k+2,ex,end,full?1:1.6),0);lodSet(X,meshes(k+0,()=>true,end),full?120:75);
+      lodSet(I,meshes(k+2,it,end,full?1:2.5),0);lodSet(I,new THREE.Group(),full?120:75);
       X.matrixAutoUpdate=I.matrixAutoUpdate=false;c.add(X,I);
       const car={g:c,len:CARS[i],flip:i===4,i,src:{seats:h.seats.map(([x,z,s])=>({x,z,s})),stand:h.stand},doors:cab?[3.5]:[-2.9,2.9]};this.cars.push(car);
       // door leaves: one symmetrical leaf, turned round for the left-hand side
       car.ps=[];for(const d of car.doors)for(const s of[1,-1])for(const e of[1,-1])car.ps.push({d,s,e});car.leaf=[];car.step=[];
-      const dl=new THREE.LOD();dl.matrixAutoUpdate=false;for(const[q,ds]of[[2,0],[1,14*near],[0,full?120:75]]){const g=new THREE.Group();for(const[n,geo]of part('leaf'+q)){const m=n==='xu'?mat.paint:q===0&&n==='glass'?mat.glassX:mat[n];if(q===0&&n==='iu')continue;const im=new THREE.InstancedMesh(geo,m,car.ps.length);im.castShadow=!m.transparent&&n!=='iu';im.receiveShadow=true;im.frustumCulled=false;im.userData.shared=true;if(m.userData.order&&m.transparent)im.renderOrder=m.userData.order;g.add(im);car.leaf.push(im)}lodSet(dl,g,ds)}c.add(dl);
-      const sg=part('step')[0][1],sm=new THREE.InstancedMesh(sg,mat.xu,car.doors.length*2);sm.frustumCulled=false;sm.receiveShadow=true;sm.userData.shared=true;c.add(sm);car.step=sm;
+      const dl=new THREE.LOD();dl.matrixAutoUpdate=false;const lb=cab?[0,1.95,d0(car),2.7]:[0,1.95,0,5];for(const[q,ds]of[[2,0],[0,full?120:75]]){const g=new THREE.Group();for(const[n,geo]of part('leaf'+q)){const m=n==='xu'?mat.paint:q===0&&n==='glass'?mat.glassX:mat[n];if(q===0&&n==='iu')continue;const im=new THREE.InstancedMesh(geo,m,car.ps.length);im.castShadow=!m.transparent&&n!=='iu';im.receiveShadow=true;im.boundingSphere=new THREE.Sphere(new THREE.Vector3(lb[0],lb[1],lb[2]),lb[3]);im.userData.shared=true;if(!m.transparent&&many(geo))attachMany(im,{fine:full?1:1.6});if(m.userData.order&&m.transparent)im.renderOrder=m.userData.order;g.add(im);car.leaf.push(im)}lodSet(dl,g,ds)}c.add(dl);
+      const sg=part('step')[0][1],sm=new THREE.InstancedMesh(sg,mat.xu,car.doors.length*2);sm.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,.9,cab?3.5:0),cab?1.9:3.9);sm.receiveShadow=true;sm.userData.shared=true;if(many(sg))attachMany(sm,{fine:full?1:1.6});c.add(sm);car.step=sm;
       if(k==='panto'){const P=new THREE.Group();P.position.set(0,3.62,1.35);const mk=n=>{const G=new THREE.Group();for(const[,g]of part(n)){const m=new THREE.Mesh(g,mat.xu);m.castShadow=true;m.userData.shared=true;G.add(m)}P.add(G);return G};car.panto={P,lo:mk('p_lo'),hi:mk('p_hi'),hd:mk('p_hd')};c.add(P)}
       if(end==='front'&&full){const l=PACK.h.g.lever;const m=new THREE.Mesh(part('lever')[0][1],mat.iu);m.position.set(...l.at);m.userData.shared=true;c.add(m);this.lever=m}
     });
     this.ends=[0];CARS.reduce((a,l)=>{this.ends.push(a+l);return a+l},0);this.tmp=[{},{}];this.centre=new THREE.Vector3();
     // bogies: one under each cab, four shared between cars; wheelsets turn with the distance run
     this.bogieS=[2.95,CARS[0],CARS[0]+11.5,CARS[0]+23,CARS[0]+34.5,LEN-2.95];this.bog=[];this.wh=[];this.run=new THREE.LOD();
-    for(const[q,d]of[[2,0],[1,full?45:20]]){const g=new THREE.Group();for(const[n,cnt,arr]of[['bogie'+q,6,this.bog],['wheel'+q,12,this.wh]])for(const[k,geo]of part(n)){const im=new THREE.InstancedMesh(geo,mat.bog,cnt);im.castShadow=q===2&&!light;im.receiveShadow=true;im.frustumCulled=false;im.userData.shared=true;g.add(coarse(im));arr.push(im)}lodSet(this.run,g,d)}
-    lodSet(this.run,new THREE.Group(),260);this.group.add(this.run);
+    for(const[q,d]of[[2,0]]){const g=new THREE.Group();for(const[n,cnt,arr]of[['bogie'+q,6,this.bog],['wheel'+q,12,this.wh]])for(const[k,geo]of part(n)){const im=new THREE.InstancedMesh(geo,mat.bog,cnt);im.castShadow=!light;im.receiveShadow=true;im.frustumCulled=false;im.userData.shared=true;g.add(im);im.onBeforeRender=()=>{im.count=this.vis*cnt/6};if(many(geo))attachMany(im,{near:()=>this.nr,fine:full?1:1.6});const b=im.onBeforeShadow;im.onBeforeShadow=function(...q){b?.apply(this,q);im.count=cnt};arr.push(im)}lodSet(this.run,g,d)}
+    lodSet(this.run,new THREE.Group(),lite?110:260);this.group.add(this.run);
     this.setDoors(0,0,true);this.setPanto(4.6);
   }
   setPanto(h){const p=this.cars[2].panto,y=Math.max(.35,h-3.62),l1=1.35,l2=1.5;const a=Math.asin(Math.min(.95,y*.5/l1)),b=Math.asin(Math.min(.95,(y-l1*Math.sin(a))/l2));p.lo.rotation.x=a;p.hi.position.set(0,l1*Math.sin(a),-l1*Math.cos(a));p.hi.rotation.x=-b;p.hd.position.set(0,y,-l1*Math.cos(a)+l2*Math.cos(b))}
@@ -162,7 +168,8 @@ export class Train{
     const M=PM,W=PW;if(this.ls!=null)this.spin=(this.spin+(s-this.ls)/.36)%(Math.PI*2);this.ls=s;W.makeRotationX(-this.spin);W.setPosition(0,.36,0);
     // instance matrices are kept relative to the train's centre so the detail switch measures distance properly
     const o=this.centre;this.run.position.copy(o);
-    this.bogieS.forEach((bs,j)=>{path.at(s-bs,a);path.dirAt(s-bs,b);set(M,a.x-o.x,a.y-o.y,a.z-o.z,b.x,b.g,b.z,0);for(const im of this.bog)im.setMatrixAt(j,M);for(const[k,z]of[[0,-1.05],[1,1.05]]){PT.makeTranslation(0,0,z).multiply(W).premultiply(M);for(const im of this.wh)im.setMatrixAt(j*2+k,PT)}});
+    let nr=1e9;const L=this.bogieS.map(bs=>{path.at(s-bs,a);const v=seen(a.x,a.y,a.z,3.2);if(v)nr=Math.min(nr,Math.hypot(a.x-VIEW.x,a.y-VIEW.y,a.z-VIEW.z)-1.6);return[bs,v?0:1]}).sort((p,q)=>p[1]-q[1]);this.vis=L.filter(q=>!q[1]).length;this.nr=nr;
+    L.forEach(([bs],j)=>{path.at(s-bs,a);path.dirAt(s-bs,b);set(M,a.x-o.x,a.y-o.y,a.z-o.z,b.x,b.g,b.z,0);for(const im of this.bog)im.setMatrixAt(j,M);for(const[k,z]of[[0,-1.05],[1,1.05]]){PT.makeTranslation(0,0,z).multiply(W).premultiply(M);for(const im of this.wh)im.setMatrixAt(j*2+k,PT)}});
     for(const im of this.bog)im.instanceMatrix.needsUpdate=true;for(const im of this.wh)im.instanceMatrix.needsUpdate=true;
     daylight();if(this.driver)this.driver.visible=!(window.G?.view==='cab'&&window.G.focus?.actor?.tm===this);if(this.lever){const f=window.G?.focus,h=f?.actor?.tm===this&&f.drv?(f.drv.em?-1.1:f.drv.h||0):0;this.lh=(this.lh||0)+(h-(this.lh||0))*.25;this.lever.rotation.x=-this.lh*.62}}
   populate(load,seed=1){

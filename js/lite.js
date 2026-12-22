@@ -30,6 +30,10 @@ export const slim=(g,ix=true,pos=true)=>{if(!g.boundingSphere)g.computeBoundingS
 const twins=new WeakMap();let tid=1e6;
 const twin=m=>{if(!m||Object.hasOwn(m,'twinOf'))return m;let t=twins.get(m);if(!t){t=Object.create(m);Object.defineProperty(t,'id',{value:tid++});t.twinOf=m;twins.set(m,t)}return t};
 Object.defineProperty(THREE.InstancedMesh.prototype,'material',{configurable:true,get(){return this._mat},set(m){this._mat=Array.isArray(m)?m.map(twin):twin(m)}});
+// Meshes that share one shape but have their own positions each keep their own link to it. Otherwise every one of them re-sends that link on every frame.
+let gid=2e6;const GD=THREE.InstancedMesh.prototype.dispose;
+Object.defineProperty(THREE.InstancedMesh.prototype,'geometry',{configurable:true,get(){return this._geo},set(g){const o=g&&Object.hasOwn(g,'geoOf')?g.geoOf:g;if(!o){this._geo=o;return}const M=this._gm??=new Map();let t=M.get(o);if(!t){t=Object.create(o);Object.defineProperty(t,'id',{value:gid++});t.geoOf=o;t._listeners=undefined;M.set(o,t)}this._geo=t}});
+THREE.InstancedMesh.prototype.dispose=function(){GD.call(this);if(this.userData.shared&&this._gm)for(const t of this._gm.values()){t.attributes={};t.index=null;t.dispatchEvent({type:'dispose'})}return this};
 if(lite){const cap=f=>/people_fabric/.test(f)?1e9:/train_signs/.test(f)?(lite>2?1024:2048):lite===1?(/world_imp_n/.test(f)?1024:/_[nr]\./.test(f)?512:2048):/people_|world_(imp|far)/.test(f)?(lite>2?512:1024):lite>2?256:512;
   const load=THREE.ImageLoader.prototype.load;THREE.ImageLoader.prototype.load=function(url,ok,pr,er){return load.call(this,url,im=>{const m=cap(url),k=Math.min(1,m/Math.max(im.width,im.height));if(k===1)return ok?.(im);const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);im.src='data:,';ok?.(c)},pr,er)}}
 
@@ -49,6 +53,6 @@ let up;export const gpu={init:null,up:new Promise(r=>up=r),start(f){this.init=f;
   // plain images wait in line and go to the graphics chip one by one while loading, not in the middle of a ride
   line:[],later(t){this.line.push(t)},step(){const t=this.line.shift();if(t&&t.image)try{this.init(t)}catch{}},async flush(){let n=0;while(this.line.length){this.step();if(++n%4===0)await new Promise(r=>setTimeout(r))}}};let busy=0;const wait=[];const turn=async f=>{if(busy>2)await new Promise(r=>wait.push(r));busy++;try{return await f()}finally{busy--;wait.shift()?.()}};
 // a second texture over the same pixels, with its own repeat
-export const etcClone=t=>{if(t.sent)return t.again();const x=t.clone();t.kin.push(x);x.ready=t.ready.then(()=>x);return x};
+export const etcClone=t=>{if(t.sent)return t.again();const x=t.clone();x.version=0;/* not to be sent before its pixels are here: that would make every frame fail */t.kin.push(x);x.ready=t.ready.then(()=>x);return x};
 // a page that dies while it is still loading counts as cut off too
 mark(true);

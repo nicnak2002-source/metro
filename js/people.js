@@ -20,7 +20,7 @@ function setup(j){
   for(const L of lite>1?[[1,2]]:[[1,2],[0]])for(let i=0;i<G.length;i++)for(const l of L){const[a,b]=G[i].l[l];info[i*3+l]={v0:nv,nv:a,start:ni,count:b,indexStart:ni,indexCount:b,vertexStart:nv,vertexCount:a,active:true,boundingBox:null,boundingSphere:new THREE.Sphere(new THREE.Vector3(G[i].c[0]/j.r,(G[i].c[1]-1)/j.r,G[i].c[2]/j.r),(G[i].r+.03)/j.r)};nv+=a;ni+=b}
   if(lite>1)for(let i=0;i<G.length;i++)info[i*3]=info[i*3+1]; // the closest level is never loaded
   const P=new THREE.InterleavedBuffer(new Int16Array(nv*4),4),N=new THREE.InterleavedBuffer(new Int8Array(nv*4),4),U=new THREE.BufferAttribute(new Uint16Array(nv*2),2,true),I=new THREE.BufferAttribute(new Uint32Array(ni),1),g=new THREE.BufferGeometry();
-  const IA=THREE.InterleavedBufferAttribute;g.setAttribute('position',new IA(P,3,0,true));g.setAttribute('pid',new IA(P,1,3,false));g.setAttribute('normal',new IA(N,3,0,true));g.setAttribute('ao',new IA(N,1,3,true));g.setAttribute('uv',U);g.setIndex(I);g.dispose=()=>{};
+  const IA=THREE.InterleavedBufferAttribute;g.setAttribute('position',new IA(P,3,0,true));g.setAttribute('pid',new IA(P,1,3,false));g.setAttribute('normal',new IA(N,3,0,true));g.setAttribute('ao',new IA(N,1,3,true));g.setAttribute('uv',U);g.setIndex(I);g.dispose=()=>{};g.boundingSphere=new THREE.Sphere(new THREE.Vector3(),1); // fixed: the numbers are handed over to the graphics chip
   return W={G,by,info,geo:g,P,N,U,I,R:j.r}}
 const un=(b,o,n)=>{const r=new Int32Array(n);for(let i=0;i<n;i++)r[i]=b[o+i]|b[o+n+i]<<8;return r};
 function fill(b,lv){let o=0;const{G,info,P,N,U,I}=W,p=P.array,q=N.array,u=U.array,x=I.array;

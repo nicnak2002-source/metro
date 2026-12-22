@@ -3,7 +3,7 @@
 import {lite} from './lite.js';
 import * as THREE from 'three';
 import {HOOKS} from './gfx_shared.js';
-const C=THREE.ShaderChunk;
+const C=THREE.ShaderChunk,NB=lite?5:7,NF=lite?9:16;
 // headlight: dipped-beam falloff, no burnt-out ballast right in front of the train, soft cone edge
 {const a='light.color *= getDistanceAttenuation( lightDistance, spotLight.distance, spotLight.decay );',s=C.lights_pars_begin;if(!s.includes(a))console.warn('gfx: headlight patch did not apply');C.lights_pars_begin=s.replace(a,a+'\n\t\t\tlight.color *= .34 * sqrt( spotAttenuation ) * lightDistance * lightDistance / ( lightDistance * lightDistance + 45. );')}
 C.shadowmap_pars_fragment+=`
@@ -16,8 +16,8 @@ float gfIgn(float k){return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.067
 float gfPcss(sampler2D m,vec2 size,float bias,float rad,vec3 c,vec2 g){
   c.z+=bias-(abs(g.x)+abs(g.y))*.75/size.x;if(c.z>=1.)return 1.;float a=gfIgn(0.)*6.2831853,px=1./size.x;vec2 r=vec2(cos(a),sin(a));mat2 M=mat2(r.x,r.y,-r.y,r.x);
   if(rad<=0.){float s=0.;for(int i=0;i<4;i++){float f=(float(i)+.5)*.7853982*2.;vec2 o=M*vec2(cos(f),sin(f))*px*1.1;s+=step(c.z+min(0.,dot(o,g)),unpackRGBAToDepth(texture2D(m,c.xy+o)));}return s*.25;}
-  float w=clamp(rad*.10,2.*px,.03),b=0.,n=0.;for(int i=0;i<7;i++){float t=sqrt((float(i)+.5)/7.),f=float(i)*2.3999632;vec2 o=M*vec2(cos(f),sin(f))*t*w;float d=unpackRGBAToDepth(texture2D(m,c.xy+o));if(d<c.z+min(0.,dot(o,g))-1e-5){b+=d;n+=1.;}}
-  if(n<.5)return 1.;w=clamp((c.z-b/n)*rad,1.1*px,.03);float s=0.;for(int i=0;i<16;i++){float t=sqrt((float(i)+.5)/16.),f=float(i)*2.3999632+1.;vec2 o=M*vec2(cos(f),sin(f))*t*w;s+=step(c.z+min(0.,dot(o,g)),unpackRGBAToDepth(texture2D(m,c.xy+o)));}return s/16.;}
+  float w=clamp(rad*.10,2.*px,.03),b=0.,n=0.;for(int i=0;i<${NB};i++){float t=sqrt((float(i)+.5)/${NB}.),f=float(i)*2.3999632;vec2 o=M*vec2(cos(f),sin(f))*t*w;float d=unpackRGBAToDepth(texture2D(m,c.xy+o));if(d<c.z+min(0.,dot(o,g))-1e-5){b+=d;n+=1.;}}
+  if(n<.5)return 1.;w=clamp((c.z-b/n)*rad,1.1*px,.03);float s=0.;for(int i=0;i<${NF};i++){float t=sqrt((float(i)+.5)/${NF}.),f=float(i)*2.3999632+1.;vec2 o=M*vec2(cos(f),sin(f))*t*w;s+=step(c.z+min(0.,dot(o,g)),unpackRGBAToDepth(texture2D(m,c.xy+o)));}return s/${NF}.;}
 // depth slope of the receiving plane across the map, so wide kernels do not shadow the surface itself
 vec2 gfSlope(vec3 x,vec3 y){float d=x.x*y.y-x.y*y.x;vec2 g=vec2(y.y*x.z-x.y*y.z,x.x*y.z-y.x*x.z)/(abs(d)<1e-14?1e-14:d);return clamp(g,-3.,3.);}
 #ifdef GF_SSR
@@ -54,7 +54,7 @@ C.lights_fragment_begin=s.slice(0,i)+`#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_
 #endif
 `+s.slice(j)}
 // half width of each map in metres, per quality tier, and how often it is redrawn
-const T=[[[45,1024,1]],lite?[[22,1536,1],[110,1536,3]]:[[22,2048,1],[110,2048,3]],[[14,2048,1],[58,2048,2],[300,2048,16]]];
+const T=[[[45,1024,1]],lite?[[22,1536,1],[110,1536,5]]:[[22,2048,1],[110,2048,3]],[[14,2048,1],[58,2048,2],[300,2048,16]]];
 export const SUN={lights:[],on:false};
 const V=new THREE.Vector3(),W=new THREE.Vector3(),M=new THREE.Matrix4(),Z=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0);
 let n=0,key='',far=[],mid=[],off=[];

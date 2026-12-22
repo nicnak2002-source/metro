@@ -4,6 +4,10 @@ import * as THREE from 'three';
 import {Geo,Builder} from './geo.js';
 import {slim} from './lite.js';
 import * as MT from './materials.js';
+import {refine,attach,attachMany,seen,VIEW} from './cells.js';
+// how far simpler versions of stations and track may be from the original, in metres
+export const CUTS={own:true,max:4000,min:3,errs:[0,.006,.012,.025,.05,.1,.2,.4]};
+import {HOOKS} from './gfx_shared.js';
 const {glow,texture}=MT;export{glow};
 // materials here are often created long after the lead's setEnv ran: remember them and copy the current environment across
 const mine=[];const keep=(m,sp)=>{mine.push([m,sp]);const r=ref(sp);if(r&&!m.envMap){m.envMap=r.envMap;m.envMapIntensity=r.envMapIntensity}return m};
@@ -92,15 +96,19 @@ export class B2 extends Builder{
   c(mat,col){const g=this.m(mat);g.col=typeof col==='string'?C[col]:col;return g}
   // place a template (a finished B2) by matrix; tint multiplies its vertex colours
   put(T,M,tint){for(const[m,g]of T.g){if(!g.i.length)continue;g.pos??=new Float32Array(g.p);let L=this.pl.get(m);if(!L)this.pl.set(m,L=[]);L.push([g,M,tint])}return this}
-  build(o={}){const G=new THREE.Group(),mats=new Set([...this.g.keys(),...this.pl.keys()]);
+  build(o){return spend(this.parts(o),1e9)[0]}
+  // the same in small steps, so that no frame has to pay for a whole station
+  *parts(o={}){const G=new THREE.Group(),mats=new Set([...this.g.keys(),...this.pl.keys()]);let w=0;
     for(const m of mats){const g=this.g.get(m),L=this.pl.get(m)||[];let nv=g?g.count:0,ni=g?g.i.length:0;for(const[t]of L){nv+=t.count;ni+=t.i.length}if(!ni)continue;
       const P=new Float32Array(nv*3),N=new Float32Array(nv*3),U=new Float32Array(nv*2),K=new Float32Array(nv*3),I=nv>65535?new Uint32Array(ni):new Uint16Array(ni);let v=0,q=0;if(g){P.set(g.p);N.set(g.n);U.set(g.u);K.set(g.c);I.set(g.i);v=g.count;q=g.i.length}
       for(const[t,M,tn]of L){const e=M.elements,n=t.count,p=t.p,nn=t.n;const flip=M.determinant()<0;for(let i=0;i<n;i++){const a=i*3,b=(v+i)*3,x=p[a],y=p[a+1],z=p[a+2],X=nn[a],Y=nn[a+1],Z=nn[a+2];P[b]=e[0]*x+e[4]*y+e[8]*z+e[12];P[b+1]=e[1]*x+e[5]*y+e[9]*z+e[13];P[b+2]=e[2]*x+e[6]*y+e[10]*z+e[14];let nx=e[0]*X+e[4]*Y+e[8]*Z,ny=e[1]*X+e[5]*Y+e[9]*Z,nz=e[2]*X+e[6]*Y+e[10]*Z;const l=Math.hypot(nx,ny,nz)||1;N[b]=nx/l;N[b+1]=ny/l;N[b+2]=nz/l;K[b]=t.c[a]*(tn?tn[0]:1);K[b+1]=t.c[a+1]*(tn?tn[1]:1);K[b+2]=t.c[a+2]*(tn?tn[2]:1);U[(v+i)*2]=t.u[i*2];U[(v+i)*2+1]=t.u[i*2+1]}
-        const s=t.i;if(flip)for(let i=0;i<s.length;i+=3){I[q+i]=s[i]+v;I[q+i+1]=s[i+2]+v;I[q+i+2]=s[i+1]+v}else for(let i=0;i<s.length;i++)I[q+i]=s[i]+v;v+=n;q+=s.length}
-      if(globalThis.TEST&&P.some(v=>v!==v)){const i=P.findIndex(v=>v!==v);console.log('NaN',i/3|0,'of',nv,'own',g?g.count:0,m.color?.getHexString(),m.map?.image?.src)}const b=new THREE.BufferGeometry();b.setAttribute('position',new THREE.BufferAttribute(P,3));b.setAttribute('normal',new THREE.BufferAttribute(N,3));b.setAttribute('uv',new THREE.BufferAttribute(U,2));b.setAttribute('color',new THREE.BufferAttribute(K,3));b.setIndex(new THREE.BufferAttribute(I,1));b.computeBoundingSphere();if(!o.keep)slim(b);
-      const me=new THREE.Mesh(b,m);me.castShadow=o.cast!==false&&!m.transparent&&!m.userData.noCast;me.receiveShadow=true;me.matrixAutoUpdate=false;if(m.userData.order)me.renderOrder=m.userData.order;G.add(me)}
+        const s=t.i;if(flip)for(let i=0;i<s.length;i+=3){I[q+i]=s[i]+v;I[q+i+1]=s[i+2]+v;I[q+i+2]=s[i+1]+v}else for(let i=0;i<s.length;i++)I[q+i]=s[i]+v;v+=n;q+=s.length;if((w+=n)>9000){w=0;yield}}
+      if(globalThis.TEST&&P.some(v=>v!==v)){const i=P.findIndex(v=>v!==v);console.log('NaN',i/3|0,'of',nv,'own',g?g.count:0,m.color?.getHexString(),m.map?.image?.src)}const b=new THREE.BufferGeometry();b.setAttribute('position',new THREE.BufferAttribute(P,3));b.setAttribute('normal',new THREE.BufferAttribute(N,3));b.setAttribute('uv',new THREE.BufferAttribute(U,2));b.setAttribute('color',new THREE.BufferAttribute(K,3));b.setIndex(new THREE.BufferAttribute(I,1));b.computeBoundingSphere();const cx=o.cut&&!m.transparent&&ni>900;if(cx)refine(b,o.cut);else if(!o.keep)slim(b);
+      const me=new THREE.Mesh(b,m);me.castShadow=o.cast!==false&&!m.transparent&&!m.userData.noCast;me.receiveShadow=true;me.matrixAutoUpdate=false;if(m.userData.order)me.renderOrder=m.userData.order;if(cx)attach(me);G.add(me);if((w+=nv)>4000){w=0;yield}}
     G.matrixAutoUpdate=o.auto??true;return G}
 }
+// Runs work that can pause (a generator) for about ms milliseconds; [result] once it is finished
+export const spend=(it,ms)=>{const t=performance.now()+ms;let q;do q=it.next();while(!q.done&&performance.now()<t);return q.done?[q.value]:null};
 // round the corners of an open 2-D profile
 export function fil(P,r,seg=2){P=P.filter((q,i)=>!i||Math.hypot(q[0]-P[i-1][0],q[1]-P[i-1][1])>1e-4);const o=[P[0]];for(let i=1;i<P.length-1;i++){const a=P[i-1],b=P[i],c=P[i+1],la=Math.hypot(a[0]-b[0],a[1]-b[1]),lc=Math.hypot(c[0]-b[0],c[1]-b[1]),k=Math.min(r,la*.45,lc*.45),p=[b[0]+(a[0]-b[0])/la*k,b[1]+(a[1]-b[1])/la*k],q=[b[0]+(c[0]-b[0])/lc*k,b[1]+(c[1]-b[1])/lc*k];for(let j=0;j<=seg;j++){const t=j/seg,u=1-t;o.push([u*u*p[0]+2*u*t*b[0]+t*t*q[0],u*u*p[1]+2*u*t*b[1]+t*t*q[1]])}}o.push(P.at(-1));return o}
 // ---- pools: one instanced draw per kind of small part, holding only those near the camera ----
@@ -110,10 +118,26 @@ export class Pool{
   // list of Matrix4 in world space
   add(id,L){if(!L.length)return;const A=new Float64Array(L.length*16);let x=0,z=0;L.forEach((m,i)=>{A.set(m.elements,i*16);x+=m.elements[12];z+=m.elements[14]});x/=L.length;z/=L.length;let R=0;for(const m of L)R=Math.max(R,Math.hypot(m.elements[12]-x,m.elements[14]-z));this.sets.set(id,{A,x,z,R,n:L.length});this.dirty=true}
   del(id){if(this.sets.delete(id))this.dirty=true}
-  update(scene,x,z){const T=tier(),r=this.r*(this.o.t?this.o.t[T]:[.5,.75,1][T]);if(!this.dirty&&Math.hypot(x-this.x,z-this.z)<Math.max(.8,r*.09)&&r===this.lr)return;this.dirty=false;this.x=x;this.z=z;this.lr=r;
-    if(!this.im){if(!r)return;const B=typeof this.tpl==='function'?this.tpl():this.tpl;this.im=B.build().children.map(m=>{const im=new THREE.InstancedMesh(m.geometry,m.material,this.max);im.frustumCulled=false;im.castShadow=!!this.o.cast;im.receiveShadow=true;im.matrixAutoUpdate=false;im.userData.shared=true;scene.add(im);return im})}
-    const ox=Math.round(x),oz=Math.round(z);let n=0;const M=this.im[0].instanceMatrix.array,r2=r*r;for(const s of this.sets.values()){if(Math.hypot(s.x-x,s.z-z)>s.R+r)continue;for(let i=0;i<s.n&&n<this.max;i++){const k=i*16,dx=s.A[k+12]-x,dz=s.A[k+14]-z;if(dx*dx+dz*dz>r2)continue;const w=n*16;for(let q=0;q<16;q++)M[w+q]=s.A[k+q];M[w+12]-=ox;M[w+14]-=oz;n++}}
-    this.im.forEach((im,i)=>{if(i)im.instanceMatrix.array.set(M.subarray(0,n*16));im.instanceMatrix.clearUpdateRanges();im.instanceMatrix.addUpdateRange(0,n*16);im.instanceMatrix.needsUpdate=true;im.count=n;im.visible=n>0;im.matrix.makeTranslation(ox,0,oz);im.matrixWorldNeedsUpdate=true;im.updateMatrixWorld(true)})}
+  update(scene,x,z){const T=tier(),r=this.r*(this.o.t?this.o.t[T]:[.5,.75,1][T]);const st=this.o.step||Math.max(.8,r*.09);
+    // only what lies in front of the camera, with room to spare; looked at again when the view turns
+    const c=globalThis.cam,e=c?.matrixWorld.elements,fx=e?-e[8]:0,fz=e?-e[10]:0,fl=Math.hypot(fx,fz),ha=c?Math.atan(Math.tan(c.fov*.00872665)*Math.max(1,c.aspect)):2,cone=!!c&&fl>.6&&ha<1.15,yaw=cone?Math.atan2(fx,fz):9,tn=Math.abs(((yaw-(this.yaw??0)+Math.PI*3)%(Math.PI*2))-Math.PI);
+    if(!this.dirty&&Math.hypot(x-this.x,z-this.z)<st&&r===this.lr&&cone===this.cone&&(!cone||tn<.2&&ha<=this.ha+.02))return;this.dirty=false;this.x=x;this.z=z;this.lr=r;this.cone=cone;this.yaw=yaw;this.ha=ha;
+    const ux=cone?fx/fl:0,uz=cone?fz/fl:0,bk=st+3,cc=Math.cos(Math.min(1.5,ha+.3)),rm=this.o.min?this.o.min**2:0;
+    if(!this.im){if(!r)return;const K=(typeof this.tpl==='function'?this.tpl():this.tpl).build({keep:1}).children,bx=new THREE.Box3(),sp=this.sp=new THREE.Sphere();for(const m of K)bx.union(new THREE.Box3().setFromBufferAttribute(m.geometry.attributes.position));bx.getBoundingSphere(sp);this.C=new Float32Array(this.max*16);this.was=new Uint8Array(this.max);
+      // one list of positions serves every material of the part. Rings: those further off use a simpler version
+      const D=this.o.cast?[]:this.o.rings||[];this.D=D.map(d=>d[0]??d);for(const m of K)if(!m.material.transparent&&m.geometry.index.count>300)refine(m.geometry,{max:1e9,errs:[0,.0015,.003,.006,.012,.025,.05]});else slim(m.geometry);
+      this.im=[[0,1],...D.map(d=>d.length?d:[d,1])].map(([d,fine])=>{const g={IA:new THREE.InstancedBufferAttribute(new Float32Array(this.max*16),16),n:0,v:0};g.IA.setUsage(THREE.DynamicDrawUsage);const nr=Math.max(.05,d-sp.radius);
+        g.L=K.map(m=>{const im=new THREE.InstancedMesh(m.geometry,m.material,1);im.instanceMatrix=g.IA;im.frustumCulled=false;im.castShadow=!!this.o.cast;im.receiveShadow=true;im.matrixAutoUpdate=false;im.name=this.o.n;im.userData.shared=true;im.onBeforeRender=()=>{im.count=g.v};if(m.geometry.userData.wait)attachMany(im,{near:()=>nr,fine});if(this.o.cast){const b=im.onBeforeShadow;im.onBeforeShadow=function(...q){b?.apply(this,q);im.count=g.n}}scene.add(im);return im});return g})}
+    const ox=Math.round(x),oz=Math.round(z);let n=0;const M=this.C,r2=r*r;for(const s of this.sets.values()){if(Math.hypot(s.x-x,s.z-z)>s.R+r)continue;for(let i=0;i<s.n&&n<this.max;i++){const k=i*16,dx=s.A[k+12]-x,dz=s.A[k+14]-z;const dd=dx*dx+dz*dz;if(dd>r2||dd<rm)continue;if(cone){const qx=dx+ux*bk,qz=dz+uz*bk;if(qx*ux+qz*uz<cc*Math.hypot(qx,qz))continue}const w=n*16;for(let q=0;q<16;q++)M[w+q]=s.A[k+q];M[w+12]-=ox;M[w+14]-=oz;n++}}
+    this.n=n;this.ox=ox;this.oz=oz;this.new=true;for(const g of this.im)for(const im of g.L){im.matrix.makeTranslation(ox,0,oz);im.matrixWorldNeedsUpdate=true;im.updateMatrixWorld(true)}}
+  // every frame: only those really in the picture; parts that cast shadows keep the others behind them in the list
+  trim(){if(!this.im)return;const n=this.n,M=this.C,c=this.sp.center,R=this.sp.radius,w=this.was,D=this.D,all=!!this.o.cast;let ch=this.new;
+    for(let i=0;i<n;i++){const k=i*16,sc=Math.max(1,Math.hypot(M[k],M[k+1],M[k+2])),X=M[k]*c.x+M[k+4]*c.y+M[k+8]*c.z+M[k+12]+this.ox,Y=M[k+1]*c.x+M[k+5]*c.y+M[k+9]*c.z+M[k+13],Z=M[k+2]*c.x+M[k+6]*c.y+M[k+10]*c.z+M[k+14]+this.oz;let s=0;if(seen(X,Y,Z,R*sc)){s=1;if(D.length){const d=(X-VIEW.x)**2+(Y-VIEW.y)**2+(Z-VIEW.z)**2;while(s<=D.length&&d>D[s-1]**2)s++}}if(w[i]!==s){w[i]=s;ch=true}}
+    if(!ch)return;this.new=false;this.im.forEach((g,q)=>{const T=g.IA.array;let a=0;for(let pass=0;pass<(all?2:1);pass++){for(let i=0;i<n;i++){if(pass?w[i]:w[i]!==q+1)continue;const d=a++*16,k=i*16;for(let e=0;e<16;e++)T[d+e]=M[k+e]}if(!pass)g.v=a}g.n=a;
+      g.IA.clearUpdateRanges();if(a){g.IA.addUpdateRange(0,a*16);g.IA.needsUpdate=true}for(const im of g.L){const u=im.geometry.userData;im.count=g.v;im.visible=a>0&&(!u.wait||!!u.ch)}})}
 }
+HOOKS.push(()=>{for(const p of pools)p.trim()});
+// several pools over the same places: a detailed set close by and a simple one further off, or one part in several pieces
+export class Pair{constructor(...p){this.p=p}add(i,L){for(const q of this.p)q.add(i,L)}del(i){for(const q of this.p)q.del(i)}}
 export const updatePools=(scene,x,z)=>{for(const p of pools)p.update(scene,x,z)};
-export const poolStats=()=>pools.map(p=>[p.o.n,p.im?.[0].count||0]);
+export const poolStats=()=>pools.map(p=>[p.o.n,p.im?p.im.reduce((s,g)=>s+g.v,0):0]);
