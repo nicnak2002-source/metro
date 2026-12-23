@@ -16,7 +16,9 @@ export const lite=lv,crashed=died;
 let riding=false;
 export const mark=on=>{riding=on;set(K,on?Date.now():null)};
 setInterval(()=>{if(riding&&!document.hidden)set(K,Date.now())},20000);
-addEventListener('pagehide',()=>set(K,null));document.addEventListener('visibilitychange',()=>{if(riding)set(K,document.hidden?null:Date.now())});
+// the same for getting ready on the map, but a page that ends there may just have been closed: the next start only leaves the early work out, without a word and with all its detail
+const E='metro-early';export const tired=+get(E)>Date.now()-9e5;set(E,null);let easy=false;export const hint=on=>{if(on!==easy){easy=on;set(E,on?Date.now():null)}};
+addEventListener('pagehide',()=>{set(K,null);set(E,null)});document.addEventListener('visibilitychange',()=>{const v=document.hidden?null:Date.now();if(riding)set(K,v);if(easy)set(E,v)});
 const born=Date.now();let said='';
 export const stage=t=>{said=t;set('metro-stage',t+', '+Math.round((Date.now()-born)/1000)+' s after opening, detail '+(light?'low':'level '+lite))};stage('starting');
 setInterval(()=>{if(riding&&!document.hidden)stage(said)},3000);

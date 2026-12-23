@@ -44,9 +44,10 @@ export function setSeason(month){season=(month>=11||month<=3)?1:0;W.winter.value
 let TUN=null;function tunnels(i,j){TUN??=(()=>{const m=new Map();for(const c of NET.chains)c.forEach((id,k)=>{const p=NET.pts[id];if(!(p[3]&1))return;const a=NET.pts[c[Math.max(0,k-1)]],b=NET.pts[c[Math.min(c.length-1,k+1)]],l=Math.hypot(b[0]-a[0],b[2]-a[2])||1,e=[p[0],p[1],p[2],(b[0]-a[0])/l,(b[2]-a[2])/l];for(const q of new Set([-6,6].flatMap(u=>[-6,6].map(v=>Math.floor((p[0]+u)/TS)+','+Math.floor((p[2]+v)/TS)))))(m.get(q)||m.set(q,[]).get(q)).push(e)});return m})();
   return(TUN.get(i+','+j)||[]).filter(e=>{let lo=99;for(const u of[-7,0,7])for(const v of[-7,0,7])lo=Math.min(lo,ground(e[0]+u,e[2]+v)-e[1]);return lo<4.7}).slice(0,96)}
 // the versions of ground and buildings that may not be anywhere near at the start, on shapes that are
-let GK=null;export function tileKinds(){const G=new THREE.Group(),put=(g,m,cast)=>{const q=new THREE.Mesh(g,m);q.castShadow=cast;q.receiveShadow=true;G.add(q)};let a=0,b=0;
+let GK=null;export function tileKinds(all){const G=new THREE.Group(),put=(g,m,cast)=>{const q=new THREE.Mesh(g,m);q.castShadow=cast;q.receiveShadow=true;G.add(q)};let a=0,b=0;
   for(const t of tiles.values()){const g=t.G?.children.find(o=>o.userData.g),w=t.arch?.[0];if(g&&!a){a=1;GK??=[[],[[0,0,0,1,0]]].map(L=>corridorClip(groundMat({A:new Uint8Array(4),S:1,B:new Uint8Array(4),S2:1},0,0,L),'in'));for(const m of GK)put(g.geometry,m,false)}
     if(w&&!b){b=1;for(const h of[0,1])put(w.geometry,archMat(h),true)}if(a&&b)break}
+  if(!all&&!(a&&b))return null;
   // pools of lamp light, which only come out at night
   const p=new THREE.BufferGeometry(),r=new THREE.InterleavedBuffer(new Float32Array(15),5);p.setAttribute('position',new THREE.InterleavedBufferAttribute(r,3,0));p.setAttribute('uv',new THREE.InterleavedBufferAttribute(r,2,3));put(p,pool(),false);
   const q=new THREE.BufferGeometry();q.setAttribute('position',new THREE.BufferAttribute(new Float32Array(9),3));q.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(6),2));put(q,pool(),false);

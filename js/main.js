@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import {lite,light,crashed,mark,lower,gpu,clearLite,pref,setPref,stage,lastStage,undo} from './lite.js';
+import {lite,light,crashed,tired,hint,mark,lower,gpu,clearLite,pref,setPref,stage,lastStage,undo} from './lite.js';
 import {HOOKS} from './gfx_shared.js';
-import {gather,prepare,afresh,refresh} from './kinds.js';
+import {gather,news,prepare,afresh,refresh} from './kinds.js';
 import {loadNet,NET,LINE} from './net.js';
 import {Traffic,initTraffic,PROFILE,localClock,destOf,stateAt} from './traffic.js';
 import {Train,D,drawDest,drawInfo,drawRoute,mat,LEN,FLOOR,unpacked} from './train.js';
@@ -45,7 +45,7 @@ async function boot(){
   map.resize();map.fit();G.map=map;
   pb(.75,'Loading materials');let n=0;const all=[...loads];all.forEach(p=>p.then(()=>pb(.75+.22*(++n/all.length))));await Promise.race([Promise.all(all),new Promise(r=>setTimeout(r,25000))]);
   await Promise.race([pollLive(),new Promise(r=>setTimeout(r,4500))]);setLight(true);ui();tr.update(simNow(),0);pb(1);$('load').style.opacity=0;setTimeout(()=>$('load')?.remove(),520);setMode('map');map.fit();requestAnimationFrame(loop);window.done=1;
-  if(crashed)notice('The game stopped suddenly last time, so it now uses less detail to keep running. If you closed it yourself, you can put the detail back.'+(lastStage?' It stopped at: '+lastStage+' (v2.9).':''),'OK',()=>{},'I closed it myself',()=>{undo();location.reload()});
+  if(crashed)notice('The game stopped suddenly last time, so it now uses less detail to keep running. If you closed it yourself, you can put the detail back.'+(lastStage?' It stopped at: '+lastStage+' (v3.0).':''),'OK',()=>{},'I closed it myself',()=>{undo();location.reload()});
   $('gl').addEventListener('webglcontextlost',e=>{e.preventDefault();mark(false);lower();notice('The graphics stopped because this device ran out of memory. Restart with less detail to carry on.','Restart',()=>location.reload())})}
 function notice(t,b,f,b2,f2){const d=$('notice');d.querySelector('p').textContent=t;const k=d.querySelector('button');k.textContent=b;k.onclick=()=>{d.close();f()};let z=d.querySelector('.two');z?.remove();if(b2){z=k.cloneNode();z.className='two';z.style.marginLeft='8px';z.textContent=b2;z.onclick=()=>{d.close();f2()};k.after(z)}d.open||d.showModal()}
 // ------------------------------------------------------------------ quality, light, weather
@@ -136,26 +136,46 @@ G.prep=o=>{if(G.mode==='load'||G.mode==='map'||G.hold||window.TEST||!post.main)r
   prepare(renderer,scene,cam,dot(),K,{n:1}).then(show,show);setTimeout(show,3000)};
 // a picture four dots wide in the same format as the big one, to prepare shaders in
 let dotT;const dot=()=>{const M=post.main;if(dotT?.samples!==M.samples){dotT?.depthTexture.dispose();dotT?.dispose();dotT=new THREE.WebGLRenderTarget(4,4,{type:M.texture.type,format:M.texture.format,samples:M.samples});dotT.depthTexture=new THREE.DepthTexture(4,4,M.depthTexture.type)}return dotT};
-let readyFor=-1;async function warm(){if(G.wantSlow&&!G.slow){G.slow=1;store('metro-slow','1');setLv(0);setQuality(G.q)}await gpu.flush();fadeT('Preparing the graphics');const wait=ms=>new Promise(r=>setTimeout(r,ms));try{for(const f of HOOKS)f(cam,G.time,scene);
+// ---- getting ready ahead of time: the surfaces while the map is showing, and what stands round a train or station as soon as its card is open
+const pause=ms=>new Promise(r=>setTimeout(r,ms));let todo=[],ends=[],tierQ=-1,tileQ=false,making=Promise.resolve(),touchT=0,placed=false;
+for(const q of['pointerdown','pointermove','wheel'])addEventListener(q,e=>{if(q!=='pointermove'||e.buttons)touchT=performance.now()},{capture:true,passive:true});
+// every surface that has not come up before joins the queue
+function queue(all){if(tierQ!==G.tier){tierQ=G.tier;tileQ=false;todo=[];afresh(renderer);actor(false);const X=[stationKinds(),trackKinds()];ends.push(...X);todo.push(...gather(...X))}
+  if(!tileQ){const X=tileKinds(all);if(X){tileQ=true;todo.push(...gather(X))}}todo.push(...(all?gather(scene):news(scene)))}
+const make=o=>making=making.then(()=>prepare(renderer,scene,cam,dot(),todo,{n:lite?3:12,...o})).catch(e=>console.warn(e));
+// while the map is showing: a few at a time, with pauses, and not while a finger is on the screen
+const calmly=crashed||tired;let early=false;async function ahead(){if(early||calmly||window.TEST)return;early=true;const off=()=>G.mode!=='map'||document.hidden||performance.now()-touchT<400;
+  try{await pause(700);while(G.mode==='map'){if(off()||gpu.line.length){await pause(150);continue}
+      if(tierQ!==G.tier){setEnv('ext',G.skyEnv,1);setEnv('stn',sky.rts.hall.texture,1);setEnv('int',sky.rts.int.texture,1);envSpace='';for(const f of HOOKS)f(cam,G.time,scene);const a=actor(true);if(!a.tm.people)a.tm.populate(.5,38)}
+      queue();if(!todo.length){hint(!!G.sel&&G.left>0);await pause(500);continue}
+      hint(true);stage('map, getting ready');await make({n:1,stop:()=>off()||tierQ!==G.tier,limit:1e9,rest:60});if(G.mode==='map')stage('map')}}catch(e){console.warn(e)}finally{early=false;hint(false)}}
+// behind the loading screen, at the same time as the scenery
+async function surfaces(done){try{await making;while(!placed)await pause(20);for(const f of HOOKS)f(cam,G.time,scene);while(!done()){queue();if(todo.length)await make({stop:done,limit:1e9});else await pause(100)}}catch(e){console.warn(e)}}
+let nearT=0,nearK='';function nearby(){const s=G.sel,k=s.train||s.station,n=performance.now();if(k!==nearK){nearK=k;nearT=n+200}if(n<nearT||document.hidden||n-touchT<150)return;const t=tr.trains.get(s.train),q=t?NET.routes[t.k].at(t.s-30,{}):NET.stationXZ[s.station];if(!q)return;cam.position.set(q.x??q[0],cam.position.y,q.z??q[1]);rush(9);if(!G.left)nearT=n+1500}
+async function warm(){await making;await gpu.flush();fadeT('Preparing the graphics');try{for(const f of HOOKS)f(cam,G.time,scene);
     // a few at a time: building all of them at once takes a phone to its memory limit
-    const t0=performance.now(),X=readyFor===G.tier?[]:[tileKinds(),stationKinds(),trackKinds()];if(X.length){afresh(renderer);actor(false)}readyFor=G.tier;const K=gather(scene,...X);G.kinds=[K.length,await prepare(renderer,scene,cam,dot(),K,{n:lite?3:12,say:x=>fadeT('Preparing the graphics '+Math.round(x*100)+'%')}),performance.now()-t0];for(const x of X)x.userData.end?.();setLight(true)}catch(e){console.warn(e)}
-  G.warm=0;for(let i=0;i<60&&G.warm<3;i++)await wait(50);G.warm=null;refresh(renderer,scene,cam,dot())}
-async function fade(fn){$('fade').classList.add('on');fadeT();await new Promise(r=>setTimeout(r,380));fn();fadeT('Loading the scenery');
-  // hold the fade until the scenery round the camera exists
-  const t0=performance.now();G.hold=true;await new Promise(r=>{const w=()=>{if((G.left===0&&performance.now()-t0>250)||performance.now()-t0>(window.TEST?90000:14000))r();else setTimeout(w,60)};setTimeout(w,120)});await warm();calibrate();G.hold=false;G.t0=performance.now();fadeT();stage('riding');$('fade').classList.remove('on')}
+    const t0=performance.now();queue(true);G.kinds=[todo.length,await make({say:x=>fadeT('Preparing the graphics '+Math.round(x*100)+'%')}),performance.now()-t0];todo=[];for(const x of ends.splice(0))x.userData.end?.();setLight(true)}catch(e){console.warn(e)}
+  G.warm=0;for(let i=0;i<150&&G.warm<3;i++)await pause(20);G.warm=null;refresh(renderer,scene,cam,dot())}
+// one at a time: more taps while the loading screen is up do nothing
+let fading=false;async function fade(fn){if(fading)return;fading=true;let ready=false;try{$('fade').classList.add('on');fadeT();await pause(380);if(G.wantSlow&&!G.slow){G.slow=1;store('metro-slow','1');setLv(0);setQuality(G.q)}
+  fn();placed=false;G.hold=true;fadeT('Loading the scenery');if(!window.TEST)surfaces(()=>ready);
+  // hold the fade until the scenery round the camera exists; time with the page in the background does not count
+  let n=0,l=performance.now(),top=1,part=0;for(await pause(30);;await pause(window.TEST?60:0)){const a=performance.now();n+=Math.min(250,a-l);l=a;if(placed&&!window.TEST)rush(24);if(placed&&G.left===0&&n>150||n>(window.TEST?90000:14000))break;
+    top=Math.max(top,G.left);if(n>700&&part<(part=Math.max(part,Math.floor(20*(1-G.left/top))*5)))fadeT('Loading the scenery '+part+'%')}
+  ready=true;await warm();calibrate();stage('riding')}catch(e){console.error(e)}finally{ready=true;fading=G.hold=false;G.t0=performance.now();fadeT();$('fade').classList.remove('on')}}
 function enter(t,view='saloon'){startAudio();fade(()=>{leave();tr.trains.set(t.id,t);G.focus=t;G.next=null;setMode('ride');setView(view);strip(t);if(view==='saloon'){G.walk={u:17.4,x:.88,sit:false,seat:null};sitDown()}announce(t,true)})}
 function drive(t){startAudio();fade(()=>{leave();tr.trains.set(t.id,t);G.focus=t;setMode('ride');takeOver(t);body.dataset.drive=1;G.view='cab';setView('cab');strip(t);msg(HELP,5200)})}
 function stand(c,dir){startAudio();fade(()=>{leave();const P=PLAT[c+(dir||'in')]||PLAT[c+'out'];G.plat={c,P,u:P.L*.42,x:2.6};G.yaw=P.sg>0?Math.PI*.5+.5:-Math.PI*.5-.5;G.pitch=-.03;setMode('platform');G.view='platform';setView('platform')})}
 function leave(){if(G.focus)release(G.focus);G.focus=null;G.plat=null;delete body.dataset.drive}
 function toMap(){leave();try{speechSynthesis.cancel()}catch{}setMode('map');A.ready&&[A.own,A.other].forEach(o=>o.update({v:0,eff:0,level:0,tunnel:0,inside:0},.1))}
-function setMode(m){G.mode=m;mark(m==='ride'||m==='platform');body.dataset.mode=m;if(m==='map')stage('map');$('hud').hidden=m==='map';if(m==='map'){map.resize();map.dirty=true}}
+function setMode(m){G.mode=m;mark(m==='ride'||m==='platform');body.dataset.mode=m;if(m==='map')stage('map');$('hud').hidden=m==='map';if(m==='map'){map.resize();map.dirty=true;ahead()}}
 const VIEWS=[['cab','Cab','1'],['saloon','Saloon','2'],['chase','Outside','3'],['track','Trackside','4']];
 function setView(v){G.view=v;G.fixed=null;if(v!=='platform'){G.yaw=v==='saloon'?0:v==='chase'?.5:0;G.pitch=v==='chase'?.16:-.02}
   const drv=!!G.focus?.player;const L=G.mode==='platform'?[['swap','Other platform','P'],['board','Board train','E'],['map','Map','M']]:[...VIEWS,...(v==='saloon'?[['sit','Sit or stand','C'],['off','Get off here','E']]:[]),...(!drv?[['take','Take the controls','T']]:[]),['map','Map','M']];
   $('views').innerHTML=L.map(([a,b,k])=>`<button data-v="${a}" class="${a===v?'on':''}">${b}<kbd>${k}</kbd></button>`).join('');$('cab').style.display=G.mode==='platform'?'none':'';
   document.body.toggleAttribute('data-walk',v==='saloon'||v==='platform');document.body.toggleAttribute('data-views2',L.length>5);const h=$('help');h.textContent=(TOUCH?{saloon:'Drag to look around, pinch to zoom',platform:'Drag to look around, hold the arrows to walk',chase:'Drag to look around, pinch to zoom',cab:'Drag to look around, pinch to zoom'}:{saloon:'Drag to look. WASD to walk through the train.',platform:'Drag to look. WASD to walk along the platform.',chase:'Drag to orbit, scroll to zoom.',cab:drv?'':'Drag to look round the cab.'})[v]||'';if(TOUCH){h.style.animation='none';h.offsetWidth;h.style.animation=''}}
 function action(a){const t=G.focus;if(a==='map')return fadeMap();if(a==='sit')return G.walk.sit?standUp():sitDown();if(a==='off')return alight();if(a==='board')return board();if(a==='swap'){const o=G.plat.P,c=o.c;return stand(c,o.dir==='in'?'out':'in')}if(a==='take'){if(t&&!t.player){takeOver(t);body.dataset.drive=1;setView('cab');msg('You have control. '+HELP,5000)}return}if(VIEWS.some(v=>v[0]===a)&&G.mode==='ride')setView(a)}
-function fadeMap(){fadeT();$('fade').classList.add('on');setTimeout(()=>{toMap();$('fade').classList.remove('on')},360)}
+function fadeMap(){if(fading)return;fadeT();$('fade').classList.add('on');setTimeout(()=>{toMap();$('fade').classList.remove('on')},360)}
 function seats(t){return t.actor?.tm.cars.flatMap((c,ci)=>c.src.seats.map((s,i)=>({c:ci,i,x:c.flip?-s.x:s.x,u:t.actor.tm.ends[ci]+c.len/2+(c.flip?-s.z:s.z),s})))||[]}
 function sitDown(){const t=G.focus;if(!t)return;const go=()=>{if(!t.actor){setTimeout(go,60);return}let b=null,d=1e9;for(const s of seats(t)){const q=Math.abs(s.u-G.walk.u)+Math.abs(s.x-G.walk.x)*.6;if(q<d){d=q;b=s}}if(!b)return;G.walk.sit=true;G.walk.u=b.u;G.walk.x=Math.sign(b.x)*.93;const tm=t.actor.tm;tm.reserved={car:b.c,seat:b.i};tm.populate(t.load??.5,t.unit*31+7);G.yaw=b.x>0?1.15:-1.15;G.pitch=-.03};go()}
 function standUp(){G.walk.sit=false;G.walk.x=Math.sign(G.walk.x)*.3}
@@ -267,7 +287,7 @@ function hmis(t,w=-1){const p=NET.routes[t.k];let g;if((w<0||w===0)&&fresh(0,[Ma
 let hT=0,bT=0,lT=0,mT=0;
 // tap the speed dial for a readout of how fast the game runs here
 const PF={n:0,t:0,js:0,worst:0,on:false};$('dial').addEventListener('click',()=>{PF.on=!PF.on;let e=$('perf');if(!e){e=document.createElement('div');e.id='perf';e.style.cssText='position:fixed;left:50%;top:38%;transform:translateX(-50%);background:#000c;color:#fff;font:600 15px/1.5 Barlow,sans-serif;padding:8px 12px;border-radius:8px;z-index:9;pointer-events:none;white-space:pre';document.body.append(e)}e.hidden=!PF.on;e.textContent='Measuring...';PF.n=PF.t=PF.js=PF.worst=0});
-function perf(real,js){PF.n++;PF.t+=real;PF.js+=js;PF.worst=Math.max(PF.worst,real);if(PF.t<2)return;if(PF.on){const c=$('gl'),i=G.info||{};$('perf').textContent=`v2.9  ${Math.round(PF.n/PF.t)} pictures a second\nLongest gap ${Math.round(PF.worst*1000)} ms\nScript ${(PF.js/PF.n).toFixed(1)} ms, test ${G.cal?G.cal.toFixed(1):'-'} ms\n${c.width} x ${c.height}, step ${lv}, detail ${lite}\n${i.calls||0} draws, ${Math.round((i.tris||0)/1000)}k shapes`}PF.n=PF.t=PF.js=PF.worst=0}
+function perf(real,js){PF.n++;PF.t+=real;PF.js+=js;PF.worst=Math.max(PF.worst,real);if(PF.t<2)return;if(PF.on){const c=$('gl'),i=G.info||{};$('perf').textContent=`v3.0  ${Math.round(PF.n/PF.t)} pictures a second\nLongest gap ${Math.round(PF.worst*1000)} ms\nScript ${(PF.js/PF.n).toFixed(1)} ms, test ${G.cal?G.cal.toFixed(1):'-'} ms\n${c.width} x ${c.height}, step ${lv}, detail ${lite}\n${i.calls||0} draws, ${Math.round((i.tris||0)/1000)}k shapes`}PF.n=PF.t=PF.js=PF.worst=0}
 // writing the same words again would still make the browser lay the page out again
 const tx=new Proxy({},{set(o,k,v){const e=$(k);v=String(v);if(e.textContent!==v)e.textContent=v;return true}});
 function hud(dt){if((cT-=dt)<0){cT=.5;cityLine()}const c=localClock(simNow());hT-=dt;if(hT>0)return;hT=.1;const hh=String(c.h).padStart(2,'0')+':'+String(c.m).padStart(2,'0');
@@ -281,12 +301,14 @@ function hud(dt){if((cT-=dt)<0){cT=.5;cityLine()}const c=localClock(simNow());hT
 function signalsFx(){const k=G.camK;if(!k)return;const L=sigG[k],s0=G.camS;let n=0;for(let i=0;i<L.length&&n<5;i++){if(L[i]<s0-60||L[i]>s0+1100)continue;const m=sigMesh[n++],p=NET.routes[k];p.at(L[i],pA);p.dirAt(L[i],pB);const u=p.flag(L[i])&1,o=u?-1.95:-2.75;m.visible=true;m.position.set(pA.x-pB.z*o,pA.y-(u?.9:0),pA.z+pB.x*o);m.rotation.y=Math.atan2(-pB.x,-pB.z);const r=occupied(k,L[i],L[i+1]??p.len,G.focus);m.userData.r.material.color.set(r?'#ff2310':'#210403').multiplyScalar(r?5:1);m.userData.g.material.color.set(r?'#02170a':'#1dff86').multiplyScalar(r?1:4)}for(;n<5;n++)sigMesh[n].visible=false}
 // ------------------------------------------------------------------ frame
 let last=performance.now(),fps=[],lightT=0,mapK='',mapT=0;
+// what is near the camera gets built: a small portion for each picture during a ride, and as much as the time allows behind the loading screen
+function scenery(ms){const c=cam.position,busy=G.hold?6:1;let left=updateWorld(c.x,c.z,G.R,G.hold?3:1);const near=packReady(c.x,c.z),tl=near?updateTrack(scene,c.x,c.z,Math.min(900,G.R),ground,busy*2,G.hold?1e9:3):1;left+=tl;if(near){const h=localClock(ms).h,crowd=h<6||h>22?.18:(h>=7&&h<9)||(h>=16&&h<18)?.95:.55;let n=busy;while(n--&&updateStations(scene,c.x,c.z,650,crowd,G.hold?1e9:tl?1.5:3))left++}else left++;if(G.hold)left+=cellsBusy();G.left=left}
+function rush(ms){const t0=performance.now();let a,l;do{a=performance.now();l=G.left;scenery(simNow())}while(G.left&&performance.now()-t0<ms&&(G.left!==l||performance.now()-a>.7))}
 function step(dt){G.time+=dt;const ms=simNow();tr.riding=G.mode!=="map"&&G.focus?G.focus.id:null;tr.update(ms,dt);for(const t of tr.trains.values()){if(t.player)driveStep(t,dt);else{const v=t.v||0;t.acc=lerp(t.acc||0,clamp((v-(t.pv??v))/dt,-1.5,1.5),Math.min(1,dt*5));t.pv=v}}
   if(G.focus&&!tr.trains.has(G.focus.id)&&!G.focus.player){msg('This train has finished its journey');toMap();return}
   const f=G.focus;if(f?.player){const d=f.drv,up=keys.w||keys.arrowup,dn=keys.s||keys.arrowdown;if(G.view!=='saloon'&&(up||dn)){d.auto=false;const o=d.h;d.h=clamp(d.h+(up?1:-1)*dt*.85,-1,1);if(o*d.h<0)d.h=0;if(Math.floor(o*4)!==Math.floor(d.h*4))S.click()}}
   lightT-=dt;if(lightT<0){lightT=lightNext?4:1;if(lightNext)lightNext();else{setLight();if(!lightNext)lightT=4}}
-  if(G.mode==='map'||G.dry)return;assign();for(const a of pool)if(a.t)place(a.t,dt);camera(dt);lighting(dt);const c=cam.position;
-  const busy=G.hold?6:1;let left=updateWorld(c.x,c.z,G.R,G.hold?3:1);const tl=packReady(c.x,c.z)?updateTrack(scene,c.x,c.z,Math.min(900,G.R),ground,busy*2,G.hold?1e9:3):1;left+=tl;const h=localClock(ms).h;const crowd=h<6||h>22?.18:(h>=7&&h<9)||(h>=16&&h<18)?.95:.55;if(packReady(c.x,c.z)){let n=busy;while(n--&&updateStations(scene,c.x,c.z,650,crowd,G.hold?1e9:tl?1.5:3))left++}else left++;if(G.hold)left+=cellsBusy();G.left=left;
+  if(G.mode==='map'&&G.sel&&!calmly&&!window.TEST)nearby();if(G.mode==='map'||G.dry)return;assign();for(const a of pool)if(a.t)place(a.t,dt);camera(dt);lighting(dt);scenery(ms);placed=true;
   signalsFx();animateWater(G.time);rainFx(dt);sound(dt)}
 function loop(){requestAnimationFrame(loop);const n=performance.now();if(G.half&&G.mode!=='map'&&n-last<25)return;const real=Math.min(3,(n-last)/1000);let dt=Math.min(.1,real);last=n;if(window.TEST)return;step(Math.max(.001,dt));if(G.mode==='map'){const v=map.v,k=[v.x,v.z,v.k,map.dirty,map.hover?.c,map.sel?.c,G.sel?.train,innerWidth,innerHeight].join();if(k!==mapK||n-mapT>100){mapK=k;mapT=n;map.draw(tr.trains.values(),tr.trains.get(G.sel?.train))}}else if(G.hold&&G.warm==null){}else{G.info=post.render(scene,cam,ex,G.time);if(G.warm!=null)G.warm++;if(!G.hold)pace(real)}hud(dt);if(G.mode!=='map'&&!G.hold)perf(real,performance.now()-n)}
 Object.assign(window,{setModeT:setMode,sun:()=>sun,simStep:step,simDraw:()=>{hT=0;mT=0;bT=0;hud(.1);if(G.mode==='map')map.draw(tr.trains.values(),tr.trains.get(G.sel?.train));else G.info=post.render(scene,cam,ex,G.time)},enter,drive,stand,setView,select,action,setLight,setQ:setQuality,NET,takeOver,doors,PROFILE,PLAT,pool});for(const[k,f]of[['cam',()=>cam],['scene',()=>scene],['renderer',()=>renderer],['POST',()=>post]])Object.defineProperty(window,k,{get:f});

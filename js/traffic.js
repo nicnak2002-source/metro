@@ -40,7 +40,9 @@ const timeAt=(P,s)=>{const f=Math.max(0,Math.min(P.n-1.001,s/P.ds)),i=Math.floor
 export const dowOf=d=>{const x=d.getDay();return x===0?2:x===6?1:0};
 // Newcastle wall clock, whatever the viewer's time zone
 const fmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric',hourCycle:'h23'});
-export function localClock(ms){const o={};for(const p of fmt.formatToParts(ms))o[p.type]=+p.value;const day=new Date(Date.UTC(o.year,o.month-1,o.day)).getUTCDay();return{h:o.hour,m:o.minute,s:o.second+(ms%1000)/1000,sec:o.hour*3600+o.minute*60+o.second+(ms%1000)/1000,dow:day===0?2:day===6?1:0,date:o}}
+// (the slow look-up in the calendar once per quarter of an hour: the clocks never change in between)
+const OFF=new Map();function ahead(ms){const k=Math.floor(ms/9e5);let a=OFF.get(k);if(a===undefined){const o={};for(const p of fmt.formatToParts(ms))o[p.type]=+p.value;a=Date.UTC(o.year,o.month-1,o.day,o.hour,o.minute,o.second)-Math.floor(ms/1000)*1000;if(OFF.size>40)OFF.clear();OFF.set(k,a)}return a}
+export function localClock(ms){const d=new Date(Math.floor(ms/1000)*1000+ahead(ms)),h=d.getUTCHours(),m=d.getUTCMinutes(),s=d.getUTCSeconds()+(ms%1000)/1000,day=d.getUTCDay();return{h,m,s,sec:h*3600+m*60+s,dow:day===0?2:day===6?1:0,date:{year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate(),hour:h,minute:m,second:d.getUTCSeconds()}}}
 const depCache={};
 function departures(k,dow){const key=k+dow;if(depCache[key])return depCache[key];const[a,b]=SPAN[k][dow],o=[];let t=a,n=0;while(t<=b){o.push({t:t*60,n:n++});t+=headway(t,dow)}return depCache[key]=o}
 const KN={Gin:0,Gout:1,Yin:2,Yout:3};
