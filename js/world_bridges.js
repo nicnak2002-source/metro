@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import {archMat,archGeo} from './world_mat.js';
 import {Buf} from './world_gen.js';
+import {slim} from './lite.js';
 export function buildDecks(scene,OV,near,ground){const cells=new Map(),get=(x,z)=>{const k=Math.floor(x/800)+','+Math.floor(z/800);let c=cells.get(k);if(!c){c={b:new Buf(),x:Math.floor(x/800)*800,z:Math.floor(z/800)*800};cells.set(k,c)}return c};
   const deck=(c,w,p,ya,yb,rail)=>{const n=p.length/2,o=get(p[0],p[1]),A=o.b,W=w/2+(c<=8?1.9:.35);let L=0;const F=[];for(let i=0;i<n;i++){const a=Math.max(0,i-1),b=Math.min(n-1,i+1);let tx=p[b*2]-p[a*2],tz=p[b*2+1]-p[a*2+1];const l=Math.hypot(tx,tz)||1;tx/=l;tz/=l;if(i)L+=Math.hypot(p[i*2]-p[i*2-2],p[i*2+1]-p[i*2-1]);F.push({x:p[i*2]-o.x,z:p[i*2+1]-o.z,tx,tz,s:L})}
     const foot=c>=10,sd=Math.abs(p[0]*7+p[1]*3|0)%100,brick=!foot&&sd<38,steel=!brick&&sd<62;F.forEach(f=>f.y=ya+(yb-ya)*f.s/Math.max(L,.1)+(foot?0:Math.sin(Math.PI*f.s/Math.max(L,.1))*.25));
@@ -19,5 +20,5 @@ export function buildDecks(scene,OV,near,ground){const cells=new Map(),get=(x,z)
     if(!rail&&L>28){const m=Math.round(L/22);for(let q=1;q<m;q++){const s=L*q/m;let i=0;while(i<n-2&&F[i+1].s<s)i++;const a=F[i],b=F[i+1],t=(s-a.s)/(b.s-a.s||1),x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t,y=a.y+(b.y-a.y)*t,g=ground(x+o.x,z+o.z);if(y-g<4.6)continue;A.set(9,0,sd,0).tint(205,202,194);A.box(x,z,-a.tz,a.tx,W*2-.6,1.1,y-dp-1,y-dp,'nsewb');for(const e of w>7?[-W*.62,W*.62]:[0])A.tube([[x-a.tz*e,g-1,z+a.tx*e],[x-a.tz*e,y-dp-.9,z+a.tx*e]],.55,14)}}};
   for(const[c,ry,w,p]of OV.over){const n=p.length/2;if(n<2||near(p[0],p[1])||near(p[2*n-2],p[2*n-1]))continue;deck(c,w,p,ry+5.75,ry+5.75,true)}
   for(const[c,w,ya0,yb0,p]of OV.decks||[]){const n=p.length/2;if(n<2||near(p[0],p[1])||near(p[2*n-2],p[2*n-1]))continue;deck(c,w,p,ya0+.12,yb0+.12,false)}
-  const all=[];for(const o of cells.values()){const g=o.b.out();if(!g)continue;const m=new THREE.Mesh(archGeo(g),archMat(g.h));m.position.set(o.x,0,o.z);m.matrixAutoUpdate=false;m.updateMatrix();m.updateMatrixWorld(true);m.castShadow=m.receiveShadow=true;scene.add(m);all.push(m)}return all
+  const all=[];for(const o of cells.values()){const g=o.b.out();if(!g)continue;const m=new THREE.Mesh(slim(archGeo(g),false,false),archMat(g.h));m.position.set(o.x,0,o.z);m.matrixAutoUpdate=false;m.updateMatrix();m.updateMatrixWorld(true);m.castShadow=m.receiveShadow=true;scene.add(m);all.push(m)}return all
   return null}

@@ -1,5 +1,6 @@
 // Small mesh builder: collect primitives per material, bake to merged BufferGeometries.
 import * as THREE from 'three';
+import {still} from './lite.js';
 export class Geo{
   constructor(){this.p=[];this.n=[];this.u=[];this.c=[];this.i=[];this.col=[1,1,1]}
   color(c){if(typeof c==='string'){const k=new THREE.Color(c);this.col=[k.r,k.g,k.b]}else this.col=c;return this}
@@ -61,4 +62,6 @@ export class Builder{
 }
 export const disposeGroup=G=>G.traverse(o=>{if(o.isMesh){if(!o.userData.shared)o.geometry.dispose();if(o.isInstancedMesh||o.isBatchedMesh)o.dispose()}});
 export function canvas(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);return c}
+// painted once and never again, so on phones and tablets the canvas is let go as soon as the graphics chip has it
+export const stex=(c,o)=>still(ctex(c,o));
 export function ctex(c,o={}){const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;Object.assign(t,o);return t}

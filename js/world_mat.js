@@ -1,7 +1,7 @@
 // World shaders: one facade and roof material for every building, one ground material, water, cars and street lamps.
 import * as THREE from 'three';
 import {U,register,loads} from './materials.js';
-import {canvas,ctex} from './geo.js';
+import {canvas,stex} from './geo.js';
 import {lite,drop,etc,etcTex} from './lite.js';
 export const W={winter:{value:0},far:{value:null},farB:{value:new THREE.Vector4(0,0,1,1)},wall:{value:null},wallN:{value:null},grd:{value:null},grdN:{value:null},sign:{value:null},noise:{value:null}};
 const blank=(n)=>{const t=new THREE.DataArrayTexture(new Uint8Array(4*n).fill(150),1,1,n);t.needsUpdate=true;return t};
@@ -15,7 +15,7 @@ export function initTex(job,tier){W.wall.value=blank(16);W.wallN.value=blank(16)
   // shop signs: plain trade names, drawn once
   const N=['Bakery','Fish & Chips','News & Booze','Barbers','Pharmacy','Cafe','Hair & Beauty','Carpets','Butchers','Pizza & Kebab','Off Licence','Florist','Opticians','Charity Shop','Launderette','Hardware','Bookmakers','Sandwich Bar','Tattoo Studio','Pet Supplies','Estate Agents','Indian Takeaway','Chinese Takeaway','Phone Repairs','Dry Cleaners','Vape Shop','Greengrocer','Solicitors','Travel Agents','Furniture','The Railway Arms','Tanning Studio'];
   const F=['700 58px Georgia,serif','800 54px Arial,sans-serif','600 56px "Trebuchet MS",sans-serif','italic 700 58px Georgia,serif','900 50px Arial Black,Arial,sans-serif'];
-  W.sign.value=ctex(canvas(1024,1024,g=>{g.fillStyle='#000';g.fillRect(0,0,1024,1024);g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';N.forEach((t,i)=>{g.font=F[i%5];const x=256+(i&1)*512,y=32+(i>>1)*64;g.fillText(i%3?t:t.toUpperCase(),x,y,490)})}),{colorSpace:THREE.NoColorSpace});
+  W.sign.value=stex(canvas(1024,1024,g=>{g.fillStyle='#000';g.fillRect(0,0,1024,1024);g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';N.forEach((t,i)=>{g.font=F[i%5];const x=256+(i&1)*512,y=32+(i>>1)*64;g.fillText(i%3?t:t.toUpperCase(),x,y,490)})}),{colorSpace:THREE.NoColorSpace});
   // tileable value noise, four independent channels
   {const n=256,d=new Uint8Array(n*n*4);let s=9;const R=()=>(s=(s*16807)%2147483647)/2147483647;for(let c=0;c<4;c++){const H=new Float32Array(n*n);let A=0;for(let o=0;o<5;o++){const m=8<<o,g=Float32Array.from({length:m*m},R),am=.55**o;A+=am;for(let y=0;y<n;y++)for(let x=0;x<n;x++){const u=x/n*m,v=y/n*m,a=u|0,b=v|0,f=u-a,e=v-b,F2=f*f*(3-2*f),E=e*e*(3-2*e),a1=(a+1)%m,b1=(b+1)%m;H[y*n+x]+=am*((g[b*m+a]*(1-F2)+g[b*m+a1]*F2)*(1-E)+(g[b1*m+a]*(1-F2)+g[b1*m+a1]*F2)*E)}}for(let i=0;i<n*n;i++)d[i*4+c]=Math.max(0,Math.min(255,(H[i]/A-.5)*420+128))}const t=new THREE.DataTexture(d,n,n);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;W.noise.value=t}}
 const uni=(s,L)=>{for(const k of L)s.uniforms[k]=({uNight:U.night,uWet:U.wet,uWin:W.winter,tFar:W.far,uFarB:W.farB,tW:W.wall,tWn:W.wallN,tG:W.grd,tGn:W.grdN,tSign:W.sign,tNo:W.noise})[k]};

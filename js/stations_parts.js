@@ -1,10 +1,12 @@
 // Station furniture and building kits. Local frame of every template: +x towards the track, y up from the platform, z along it.
 import * as THREE from 'three';
-import {canvas,ctex} from './geo.js';
+import {canvas,stex} from './geo.js';
 import {mats} from './materials.js';
-import {B2,skins,register,plain,glass,pbr,C,fil,grime,dirty,rng} from './stations_kit.js';
+import {B2,skins,register,plain,glass,pbr,C,fil,grime,dirty,rng,packed} from './stations_kit.js';
 export const brickM=()=>once('brk',()=>dirty(mats().brick,{d:.35,s:.4,t:[.10,.08,.065]}));
-const memo={},once=(k,f)=>memo[k]??=f();
+const memo={},used={};let era=0;const once=(k,f)=>{used[k]=era;return memo[k]??=packed(f())};
+// called for each half platform that is built: parts that only one station has, such as a shelter in its colours or its footbridge, go again a few stations later
+export const tidy=()=>{era++;for(const k in memo)if(memo[k].g&&used[k]<era-12){delete memo[k];delete used[k]}};
 const sackM=u=>once('sack'+u,()=>glass('#dfe6e4',{opacity:.34,roughness:.35},u?'stn':'ext')),stonM=()=>once('ston',()=>grime(pbr('concrete',2.2,{color:'#c2ab84',ns:1},'ext'),{d:.45,s:.5})),slateM=()=>once('sl',()=>grime(pbr('slate',2.4,{},'ext'),{d:.3,s:.2})),roofM=()=>once('rfgl',()=>{const m=glass('#cfd9d2',{opacity:.34,roughness:.2});return grime(m,{d:.8,s:0,up:.5,f:0,sc:.3,t:[.2,.2,.16]})}),awnM=()=>once('rfgl2',()=>grime(glass('#cfd9d2',{opacity:.3,roughness:.2}),{d:.8,s:0,up:.5,f:0,sc:.3})),enM=()=>once('en',()=>{const m=grime(pbr('enamel',2,{ns:.25},'ext'),{d:.22,s:.35,f:.2});return m}),darkM=()=>once('dk',()=>plain('#0b0e10',.06,0,{envK:1.3},'ext'));
 // the materials that are otherwise made at the first station that needs them
 export const partMats=()=>[sackM(''),sackM('U'),stonM(),slateM(),roofM(),awnM(),enM(),darkM(),lampM(),woodM(),brickM(),adverts('U'),adverts('')];
@@ -26,7 +28,7 @@ export function adverts(sp='U'){AD??=(()=>{const R=rng(41),c=canvas(2048,512,g=>
       if(k==='type'){g.font='700 240px '+CAL;g.globalAlpha=.9;g.fillText('ñ',58,370);g.globalAlpha=1}
       if(k==='disc'){g.fillStyle='#07090b';g.beginPath();g.arc(128,280,112,0,7);g.fill();g.strokeStyle='rgba(159,208,224,.18)';for(let q=40;q<110;q+=4){g.beginPath();g.arc(128,280,q,0,7);g.stroke()}g.fillStyle=b;g.beginPath();g.arc(128,280,34,0,7);g.fill();g.fillStyle=a;g.beginPath();g.arc(128,280,5,0,7);g.fill()}
       if(k==='bars')for(let q=0;q<6;q++)g.fillRect(24+q*36,440-60-q*28-((q*37)%50),24,60+q*28+((q*37)%50));
-      g.globalAlpha=1;g.fillStyle=b;let z=44;g.font=`700 ${z}px ${CAL}`;while(g.measureText(t).width>222&&z>18)g.font=`700 ${--z}px ${CAL}`;g.fillText(t,17,66);g.font='500 17px Barlow, sans-serif';g.fillText(s,18,94);g.globalAlpha=.6;g.fillRect(18,480,40,3);g.restore()})});const map=ctex(c);
+      g.globalAlpha=1;g.fillStyle=b;let z=44;g.font=`700 ${z}px ${CAL}`;while(g.measureText(t).width>222&&z>18)g.font=`700 ${--z}px ${CAL}`;g.fillText(t,17,66);g.font='500 17px Barlow, sans-serif';g.fillText(s,18,94);g.globalAlpha=.6;g.fillRect(18,480,40,3);g.restore()})});const map=stex(c);
     const mk=(x)=>{const m=plain('#ffffff',.32,0,{map},x?'stn':'ext');m.emissive=new THREE.Color('#fff');m.emissiveMap=map;m.emissiveIntensity=x?.16:.05;return m};return{U:mk(1),'':mk(0)}})();return AD[sp]}
 // ---- small furniture ----
 export const T={
@@ -68,8 +70,8 @@ export const T={
 };
 let LM=null,WM=null;export const lampM=()=>LM??=(()=>{const x=new THREE.MeshStandardMaterial({color:'#eee',vertexColors:true});x.emissive=new THREE.Color('#fff0d8');x.emissiveIntensity=0;x.userData.noCast=true;register(x,'ext');return x})();
 // oiled hardwood: grain drawn procedurally
-export const woodM=()=>WM??=(()=>{const R=rng(9),t=ctex(canvas(512,512,(g,w,h)=>{g.fillStyle='#7d5836';g.fillRect(0,0,w,h);for(let i=0;i<900;i++){g.strokeStyle=`rgba(${R()<.6?'40,24,12':'176,132,84'},${.05+R()*.14})`;g.lineWidth=.5+R()*1.6;const x=R()*w;g.beginPath();g.moveTo(x,0);g.bezierCurveTo(x+R()*14-7,h*.3,x+R()*14-7,h*.7,x,h);g.stroke()}for(let i=0;i<9;i++){const x=R()*w,y=R()*h;for(let q=9;q>0;q--){g.strokeStyle='rgba(38,20,9,.16)';g.beginPath();g.ellipse(x,y,q*1.4,q*4.5,0,0,7);g.stroke()}}}),{wrapS:THREE.RepeatWrapping,wrapT:THREE.RepeatWrapping});t.repeat.set(2,.8);return grime(plain('#ffffff',.62,0,{map:t},'ext'),{d:.3,s:.2,f:.2})})();
-const face=(w,h,d,o={})=>{const m=new THREE.MeshStandardMaterial({map:ctex(canvas(w,h,d)),roughness:.3,...o});m.emissive=new THREE.Color('#fff');m.emissiveMap=m.map;m.emissiveIntensity=o.emissiveIntensity??.8;m.userData.noCast=true;return register(m,'ext')};
+export const woodM=()=>WM??=(()=>{const R=rng(9),t=stex(canvas(512,512,(g,w,h)=>{g.fillStyle='#7d5836';g.fillRect(0,0,w,h);for(let i=0;i<900;i++){g.strokeStyle=`rgba(${R()<.6?'40,24,12':'176,132,84'},${.05+R()*.14})`;g.lineWidth=.5+R()*1.6;const x=R()*w;g.beginPath();g.moveTo(x,0);g.bezierCurveTo(x+R()*14-7,h*.3,x+R()*14-7,h*.7,x,h);g.stroke()}for(let i=0;i<9;i++){const x=R()*w,y=R()*h;for(let q=9;q>0;q--){g.strokeStyle='rgba(38,20,9,.16)';g.beginPath();g.ellipse(x,y,q*1.4,q*4.5,0,0,7);g.stroke()}}}),{wrapS:THREE.RepeatWrapping,wrapT:THREE.RepeatWrapping});t.repeat.set(2,.8);return grime(plain('#ffffff',.62,0,{map:t},'ext'),{d:.3,s:.2,f:.2})})();
+const face=(w,h,d,o={})=>{const m=new THREE.MeshStandardMaterial({map:stex(canvas(w,h,d)),roughness:.3,...o});m.emissive=new THREE.Color('#fff');m.emissiveMap=m.map;m.emissiveIntensity=o.emissiveIntensity??.8;m.userData.noCast=true;return register(m,'ext')};
 const cubeM=()=>once('cubeM',()=>face(256,256,g=>{g.fillStyle='#ffc700';g.fillRect(0,0,256,256);g.fillStyle='#111';g.font='700 236px '+CAL;g.textAlign='center';g.textBaseline='middle';g.fillText('M',128,144)},{emissiveIntensity:.35}));
 const tvmM=()=>once('tvmM',()=>face(512,360,g=>{g.fillStyle='#f4f5f2';g.fillRect(0,0,512,360);g.fillStyle='#ffc700';g.fillRect(0,0,512,54);g.fillStyle='#111';g.font='700 34px '+CAL;g.fillText('Buy a ticket',18,39);const L=['Day, all zones','Single','Short hop','Top up card','Under 19','Help'];L.forEach((t,i)=>{const x=18+(i%2)*244,y=74+(i/2|0)*94;g.fillStyle=i===5?'#2b3b46':'#1d1f22';g.beginPath();g.roundRect(x,y,230,80,10);g.fill();g.fillStyle='#fff';g.font='600 25px Barlow, sans-serif';g.fillText(t,x+16,y+48)})},{emissiveIntensity:.9}));
 const valM=()=>once('valM',()=>face(256,400,g=>{g.fillStyle='#101214';g.fillRect(0,0,256,400);g.fillStyle='#0d3f66';g.fillRect(18,18,220,150);g.fillStyle='#fff';g.font='600 32px Barlow, sans-serif';g.textAlign='center';g.fillText('Touch in',128,84);g.font='500 20px Barlow, sans-serif';g.fillText('Hold card below',128,120);g.fillStyle='#ffc700';g.beginPath();g.arc(128,280,84,0,7);g.fill();g.strokeStyle='#111';g.lineWidth=9;for(const r of[22,40,58]){g.beginPath();g.arc(98,280,r,-.8,.8);g.stroke()}},{emissiveIntensity:.7}));

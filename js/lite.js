@@ -24,10 +24,22 @@ export const stage=t=>{said=t;set('metro-stage',t+', '+Math.round((Date.now()-bo
 setInterval(()=>{if(riding&&!document.hidden)stage(said)},3000);
 export const undo=()=>set(L,+get('metro-lite-was8')||null);
 export const lower=()=>set(L,Math.min(3,lite+1)),clearLite=()=>set(L,null);
+// Hands the memory of a big list back straight away. Left to the browser's next clean-up, several hundred megabytes of leftovers pile up first.
+export const free=a=>{try{const b=a&&(a.buffer||a);if(b?.byteLength&&b.transfer)b.transfer(0)}catch{}};
+// A packed file, unpacked piece by piece, so that there are never two full copies of it. take(piece, how far, how much in all); a piece is gone afterwards.
+export async function unpack(url,take){const r=await fetch(url);if(!r.ok)throw new Error(String(url).split('/').pop()+' '+r.status);const z=new Uint8Array(await r.arrayBuffer());
+  /* some hosts unpack it on the way */if(z[0]!==31||z[1]!==139){take(z,0,z.length);free(z);return}
+  const n=new DataView(z.buffer).getUint32(z.length-4,true),d=new DecompressionStream('gzip'),w=d.writable.getWriter(),q=d.readable.getReader(),fed=(async()=>{for(let i=0;i<z.length;i+=131072)await w.write(z.subarray(i,i+131072));await w.close()})();fed.catch(()=>{});
+  let at=0;for(;;){const{done,value}=await q.read();if(done)break;take(value,at,n);at+=value.length;free(value)}await fed;free(z);if(at!==n)throw new Error(String(url).split('/').pop()+' is not complete')}
+// the same into one list
+export async function whole(url){let o;await unpack(url,(p,at,n)=>{o??=new Uint8Array(n);o.set(p,at)});return o}
 // after the graphics card has its copy, the one in ordinary memory can go
-export const drop=t=>{t.onUpdate=()=>{t.onUpdate=null;const d=t.source.data;if(d&&d.data)d.data=null};return t};
-const gone=function(){this.was=this.array.constructor;this.array=null};
-export const slim=(g,ix=true,pos=true)=>{if(!g.boundingSphere)g.computeBoundingSphere();for(const q of[ix&&g.index,...Object.entries(g.attributes).filter(e=>pos||e[0]!=='position').map(e=>e[1])]){const a=q&&(q.isInterleavedBufferAttribute?q.data:q);if(a&&!a.isInstancedBufferAttribute&&!a.isInstancedInterleavedBuffer&&a.usage===THREE.StaticDrawUsage)a.onUpload(gone)}return g};
+export const drop=t=>{t.onUpdate=()=>{t.onUpdate=null;const d=t.source.data;if(d&&d.data){free(d.data);d.data=null}};return t};
+// The same for a picture that is painted once and never again: a sign, a poster. An empty canvas gives its memory back at once.
+export const still=t=>{if(lite)t.onUpdate=()=>{t.onUpdate=null;const c=t.source.data;if(c?.getContext)c.width=c.height=0};return t};
+// a list goes when the last of those that share its memory has been sent. own(): this one belongs to a single shape
+const users=new WeakMap();export const own=a=>{users.set(a.buffer,1)};const gone=function(){const a=this.array,b=a.buffer,n=users.get(b)-1;this.was=a.constructor;this.array=null;users.set(b,n);if(n===0)free(b)};
+export const slim=(g,ix=true,pos=true)=>{if(!g.boundingSphere)g.computeBoundingSphere();for(const q of[ix&&g.index,...Object.entries(g.attributes).filter(e=>pos||e[0]!=='position').map(e=>e[1])]){const a=q&&(q.isInterleavedBufferAttribute?q.data:q);if(a&&!a.isInstancedBufferAttribute&&!a.isInstancedInterleavedBuffer&&a.usage===THREE.StaticDrawUsage&&a.array&&a.onUploadCallback!==gone){const b=a.array.buffer;users.set(b,(users.get(b)||0)+1);a.onUpload(gone)}}return g};
 // Instanced and plain meshes need different shaders. When both share one material the renderer works its settings out again
 // for every object on every frame, so instanced meshes get a twin that reads everything through to the original.
 const twins=new WeakMap(),twinsC=new WeakMap();let tid=1e6;
@@ -46,13 +58,17 @@ if(lite){const cap=f=>/people_fabric/.test(f)?1e9:/train_signs/.test(f)?(lite>2?
 export const etc=lite>0&&typeof DecompressionStream!=='undefined'&&(()=>{try{const g=document.createElement('canvas').getContext('webgl2'),ok=!!g.getExtension('WEBGL_compressed_texture_etc');g.getExtension('WEBGL_lose_context')?.loseContext();return ok}catch{return false}})();
 export function etcTex(file,{srgb,repeat,aniso=8}={}){const name=file.split('/').pop().split('.')[0],arr=/^(world_(wall|g)_|people_fabric)/.test(name),t=arr?new THREE.CompressedArrayTexture([],4,4,1,THREE.RGB_ETC2_Format):new THREE.CompressedTexture([],4,4,THREE.RGB_ETC2_Format);
   t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.anisotropy=aniso;if(repeat)t.wrapS=t.wrapT=THREE.RepeatWrapping;if(srgb)t.colorSpace=THREE.SRGBColorSpace;
-  t.kin=[];t.again=()=>etcTex(file,{srgb,repeat,aniso});t.ready=turn(async()=>{const r=await fetch(new URL('../etc/'+name+'.bin',import.meta.url));if(!r.ok)throw new Error(name+' '+r.status);let b=new Uint8Array(await r.arrayBuffer());/* some hosts unpack it on the way */if(b[0]===31&&b[1]===139)b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-    const n=new DataView(b.buffer).getUint32(0,true),h=JSON.parse(new TextDecoder().decode(b.subarray(4,4+n))),q=h.a?16:8,L=(b.length-4-n)/q,o=new Uint8Array(L*q);for(let c=0;c<q;c++){let p=4+n+c*L;for(let i=c;i<o.length;i+=q)o[i]=b[p++]}
+  t.kin=[];t.again=()=>etcTex(file,{srgb,repeat,aniso});t.ready=turn(async()=>{let h,q,L,o,H=new Uint8Array(4),m0=0,k=0;
+    await unpack(new URL('../etc/'+name+'.bin',import.meta.url),(p,_,all)=>{let i=0;
+      // first the length of the header, then the header
+      while(!o){const e=Math.min(H.length-m0,p.length-i);H.set(p.subarray(i,i+e),m0);m0+=e;i+=e;if(m0<H.length)return;if(m0===4){const x=new Uint8Array(4+new DataView(H.buffer).getUint32(0,true));x.set(H);H=x}else{h=JSON.parse(new TextDecoder().decode(H.subarray(4)));q=h.a?16:8;L=(all-H.length)/q;o=new Uint8Array(L*q)}}
+      // then byte 0 of every block, byte 1 of every block and so on: each goes straight to its place
+      while(i<p.length){const c=k/L|0,b=k-c*L,e=Math.min(L-b,p.length-i),z=i+e;for(let j=b*q+c;i<z;i++,j+=q)o[j]=p[i];k+=e}});
     let at=0,m=h.m.map(([width,height,l])=>({width,height,data:o.subarray(at,at+=l)}));const sk=Math.min(lite-1,m.length-3);if(sk>0)m=m.slice(sk);
     t.format=h.a?THREE.RGBA_ETC2_EAC_Format:THREE.RGB_ETC2_Format;t.mipmaps=m;t.image=arr?{width:m[0].width,height:m[0].height,depth:h.n}:{width:m[0].width,height:m[0].height};
     t.needsUpdate=true;await gpu.up;for(const x of t.kin){x.format=t.format;x.mipmaps=m;x.version++}for(const x of[t,...t.kin])gpu.init(x);t.sent=true;
     // the graphics chip now holds a copy for every user of these pixels
-    for(const x of m)x.data=null;return t}).catch(e=>{console.warn('texture',name,e);return t});return t}
+    for(const x of m)x.data=null;free(o);return t}).catch(e=>{console.warn('texture',name,e);return t});return t}
 // three at a time, and straight on to the graphics chip, so they never pile up in memory
 let up;export const gpu={init:null,up:new Promise(r=>up=r),start(f){this.init=f;up();setInterval(()=>this.step(),40)},
   // plain images wait in line and go to the graphics chip one by one while loading, not in the middle of a ride

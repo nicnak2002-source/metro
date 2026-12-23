@@ -1,7 +1,7 @@
 // Reusable track components: sleepers, clips, loose ballast, masts and cantilevers, palisade, troughs, tunnel fittings.
 import * as THREE from 'three';
 import {light} from './lite.js';
-import {B2,G2,Pool,Pair,skins,C,fil,rng} from './stations_kit.js';
+import {B2,G2,Pool,Pair,skins,C,fil,rng,packed} from './stations_kit.js';
 export const G=1.435,RX=G/2+.036,SP=.65; // rail centre offset, sleeper pitch
 // BS 113A flat-bottom section, right half from head centre to foot (rail top at 0, 158.75 mm deep)
 const H113=[[0,.0008],[.012,.0004],[.022,-.0012],[.0295,-.0045],[.0335,-.0095],[.0352,-.016],[.0345,-.032],[.0325,-.0365],[.0115,-.0455],[.0102,-.052],[.0100,-.095],[.0118,-.110],[.019,-.119],[.050,-.1335],[.0675,-.1405],[.0695,-.143],[.0695,-.1525]];
@@ -49,7 +49,7 @@ export function paliT(lo=false){const B=new B2(),K=skins(),g=B.c(K.pale,[.098,.1
 function insul(g,p,q,r,n=6){const a=new THREE.Vector3(...p),b=new THREE.Vector3(...q),L=a.distanceTo(b),k=g.count,P=[[.012,0]];for(let i=0;i<n;i++){const y=.03+(L-.06)*i/n,d=(L-.06)/n;P.push([.022,y],[r,y+d*.35],[r*.96,y+d*.5],[.024,y+d*.7])}P.push([.022,L-.02],[.012,L]);g.lathe(P,10);g.xform(k,new THREE.Matrix4().compose(a,new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),b.sub(a).normalize()),new THREE.Vector3(1,1,1)))}
 // mast and cantilever at +X (mirror for the other side); st = stagger of the contact wire, y0 = foot level
 const mc={};export const WIRE=4.62,CATH=5.72;
-export function mastT(X,st,y0,kind=0){const key=[X.toFixed(2),st,y0.toFixed(1),kind].join();return mc[key]??=(()=>{const B=new B2(),K=skins(),g=B.c(K.metal,'galv');
+export function mastT(X,st,y0,kind=0){const key=[X.toFixed(2),st,y0.toFixed(1),kind].join();return mc[key]??=packed((()=>{const B=new B2(),K=skins(),g=B.c(K.metal,'galv');
     if(kind===1){for(const[a,b]of[[-1,-1],[1,-1],[1,1],[-1,1]])g.tube([[X+a*.16,y0,b*.16],[X+a*.11,7.0,b*.11]],.022,4);for(let i=0;i<13;i++){const y=y0+.2+i*(6.6-y0)/13,y2=y+(6.6-y0)/13,w=(q)=>.16-.05*(q-y0)/(7-y0);for(const[a,b]of[[0,1],[1,0]])for(const s of[-1,1]){const u=w(y),v=w(y2),e=i&1?1:-1;g.tube([a?[X+s*u,y,-e*u]:[X-e*u,y,s*u],a?[X+s*v,y2,e*v]:[X+e*v,y2,s*v]],.011,4,{caps:false})}}}
     else{const w=.102,t=.006,f=.012;g.prism([[X-w,w],[X-w,w-f],[X-t,w-f],[X-t,-w+f],[X-w,-w+f],[X-w,-w],[X+w,-w],[X+w,-w+f],[X+t,-w+f],[X+t,w-f],[X+w,w-f],[X+w,w]],y0+.02,7.05);g.rb(X-.19,y0,-.19,X+.19,y0+.03,.19,.004);for(const a of[-.145,.145])for(const b of[-.145,.145])g.cyl([X+a,y0,b],[X+a,y0+.085,b],.013,6)}
     B.c(K.con,[.9,.88,.84]).rb(X-.33,y0-1.2,-.33,X+.33,y0-.004,.33,.03);
@@ -60,9 +60,9 @@ export function mastT(X,st,y0,kind=0){const key=[X.toFixed(2),st,y0.toFixed(1),k
     m.rb(st-.014,WIRE-.004,-.035,st+.014,WIRE+.05,.035,.004);m.rb(-.03,CATH-.02,-.05,.03,5.93,.05,.006);
     const p=B.c(K.coat,'porc');insul(p,[Y+.0,6.31,0],[Y-.5,6.26,0],.062);insul(p,[Y+.0,4.97,0],[Y-.46,5.18,0],.062);
     B.c(K.coat,'white').rb(X-.09,2.05,.104,X+.09,2.3,.109,.002);const d=B.c(K.coat,'black');for(let i=0;i<3;i++)d.box(X-.05,2.24-i*.075,.109,X+.05,2.275-i*.075,.1105);
-    return B})()}
+    return B})())}
 // balance-weight tensioner fitted to a mast at +X
-export function weightT(X,y0){const k='w'+X.toFixed(2)+y0.toFixed(1);return mc[k]??=(()=>{const B=new B2(),K=skins(),m=B.c(K.metal,'zinc'),x=X+.34;for(let i=0;i<13;i++)B.c(K.con,i%4?[.62,.6,.56]:[.55,.53,.5]).cyl([x,1.0+i*.092,0],[x,1.086+i*.092,0],.17,18);m.cyl([x,.94,0],[x,5.3,0],.01,6);for(const z of[-.21,.21])m.cyl([x,y0,z],[x,5.1,z],.016,6);m.rb(X,5.08,-.25,x+.05,5.13,.25,.006);const k2=m.count;m.lathe([[.05,-.03],[.21,-.03],[.23,-.018],[.19,0],[.23,.018],[.21,.03],[.05,.03]],22);m.xform(k2,new THREE.Matrix4().makeRotationX(Math.PI/2).setPosition(x-.21,5.45,0));m.rb(X-.02,5.41,-.06,x-.2,5.49,-.04,.005);return B})()}
+export function weightT(X,y0){const k='w'+X.toFixed(2)+y0.toFixed(1);return mc[k]??=packed((()=>{const B=new B2(),K=skins(),m=B.c(K.metal,'zinc'),x=X+.34;for(let i=0;i<13;i++)B.c(K.con,i%4?[.62,.6,.56]:[.55,.53,.5]).cyl([x,1.0+i*.092,0],[x,1.086+i*.092,0],.17,18);m.cyl([x,.94,0],[x,5.3,0],.01,6);for(const z of[-.21,.21])m.cyl([x,y0,z],[x,5.1,z],.016,6);m.rb(X,5.08,-.25,x+.05,5.13,.25,.006);const k2=m.count;m.lathe([[.05,-.03],[.21,-.03],[.23,-.018],[.19,0],[.23,.018],[.21,.03],[.05,.03]],22);m.xform(k2,new THREE.Matrix4().makeRotationX(Math.PI/2).setPosition(x-.21,5.45,0));m.rb(X-.02,5.41,-.06,x-.2,5.49,-.04,.005);return B})())}
 // ---- tunnel fittings ----
 export function brkT(){const B=new B2(),K=skins(),g=B.c(K.metalU,[.20,.185,.17]);g.rb(-.012,-.42,-.02,.002,.42,.02,.003);for(let i=0;i<5;i++){const y=-.36+i*.155;g.rb(-.15,y-.012,-.016,0,y,.016,.003);g.rb(-.15,y,-.016,-.142,y+.03,.016,.002)}return B}
 export function fixT(){const B=new B2(),K=skins();for(const s of[-1,1]){const x=s*RX;B.c(K.slpU,[.62,.58,.52]).rb(x-.24,-.30,-.15,x+.24,-.172,.15,.02,1);B.c(K.matt,[.03,.03,.03]).rb(x-.17,-.173,-.09,x+.17,-.162,.09,.003);B.c(K.railU,[.6,.5,.45]).rb(x-.15,-.163,-.075,x+.15,-.1525,.075,.004);

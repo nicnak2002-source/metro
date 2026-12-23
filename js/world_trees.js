@@ -4,7 +4,7 @@ import {HOOKS,ORD} from './gfx_shared.js';
 import * as THREE from 'three';
 import {register,loads} from './materials.js';
 import {W} from './world_mat.js';
-import {etc,etcTex} from './lite.js';
+import {etc,etcTex,whole,free} from './lite.js';
 const L=new THREE.TextureLoader(),tx=(f,s,wrap)=>{if(etc){const t=etcTex('world_'+f,{srgb:s,repeat:wrap,aniso:4});loads.push(t.ready);return t}const t=L.load('tex/world_'+f+'.webp');loads.push(new Promise(r=>{const i=setInterval(()=>{if(t.image){clearInterval(i);r()}},50);setTimeout(()=>{clearInterval(i);r()},15000)}));if(s)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;if(wrap)t.wrapS=t.wrapT=THREE.RepeatWrapping;return t};
 const uC={value:new THREE.Vector3()},uT={value:0},uR={value:80},uW=W.winter;let RB=80,T=null,TIER=2,SC=null,near=[],HD=null;
 // species: 0 sycamore 1 ash 2 birch 3 hawthorn 4 bush 5 fir. frame width / height of each baked view
@@ -33,11 +33,11 @@ function nearMat(){const m=new THREE.MeshStandardMaterial({roughness:.95,side:TH
   const d=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide});d.onBeforeCompile=s=>{U(s);s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+V).replace('#include <begin_vertex>',B.replace(/normal/g,'vec3(0.,1.,0.)'));s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vU2;varying vec4 vK;uniform float uWin;uniform sampler2D tS;').replace('#include <map_fragment>',`if(vK.x>.5){${CELL}if(texture2D(tS,sv).a<.4)discard;}`)};d.customProgramCacheKey=()=>'ntreed';m.userData.depth=d;return m}
 let iM,quad;
 export async function initTrees(sc,tier){TIER=tier;SC=sc;RB=[30,46,62][tier];T={ic:tx('imp_c',true),in:tx('imp_n'),sc:tx('spr_c',true),sn:tx('spr_n'),hc:tx('hedge_c',true,true),hn:tx('hedge_n',false,true)};iM=impostorMat();quad=new THREE.PlaneGeometry(2,1).translate(0,.5,0);
-  const r=await fetch('data/world_trees.bin'),b=await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();const n=new DataView(b).getUint32(0,true);HD=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n)));const O=4+n,m=nearMat(),cap=[8,24,44][tier];
+  const b=(await whole('data/world_trees.bin')).buffer,n=new DataView(b).getUint32(0,true);HD=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n)));const O=4+n,m=nearMat(),cap=[8,24,44][tier];
   HD.forEach((h,k)=>{const g=new THREE.BufferGeometry(),P=new Float32Array(h.v*3),I=new Int16Array(b,O+h.o[0],h.v*3);for(let i=0;i<P.length;i++)P[i]=I[i]*h.s;const u=new Int16Array(b,O+h.o[2],h.v*2),Uv=new Float32Array(h.v*2);for(let i=0;i<Uv.length;i++)Uv[i]=u[i]/1000;const k2=new Uint16Array(b,O+h.o[3],h.v),K=new Float32Array(h.v*2);for(let i=0;i<h.v;i++){const v=k2[i];if(v){K[i*2]=1+((v-1)&3);K[i*2+1]=((v-1)>>2)/100}else K[i*2+1]=1}
     const N3=new Int8Array(b,O+h.o[1],h.v*3),Nf=new Float32Array(h.v*3);for(let i=0;i<Nf.length;i++)Nf[i]=N3[i]/127;g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('normal',new THREE.BufferAttribute(Nf,3));g.setAttribute('uv',new THREE.BufferAttribute(Uv,2));g.setAttribute('aK',new THREE.BufferAttribute(K,2));g.setIndex(new THREE.BufferAttribute(new Uint16Array(b,O+h.o[4],h.t*3).slice(),1));
     const iv=new THREE.InstancedBufferAttribute(new Float32Array(cap*3),3);iv.setUsage(THREE.DynamicDrawUsage);g.setAttribute('iV',iv);const im=new THREE.InstancedMesh(g,m,cap);im.customDepthMaterial=m.userData.depth;im.count=0;im.castShadow=false;im.receiveShadow=true;im.frustumCulled=false;im.userData.H=h.H;im.renderOrder=ORD.near;sc.add(im);near[k]=im});
-  initGrass(sc,tier)}
+  free(b);initGrass(sc,tier)}
 // species choice: woodland mixes, street and garden trees, scrub
 function species(h,bush,wood,r){if(bush)return 4;if(h<4.2)return r<.7?3:4;if(wood)return r<.34?0:r<.6?1:r<.78?2:r<.86?5:3;if(h<7)return r<.42?3:r<.68?2:r<.8?5:0;return r<.45?0:r<.72?1:r<.9?2:5}
 export function treeTile(a,ox,oz,G){const n=a.length/6;if(!n)return null;const P=new Float32Array(n*4),S=new Float32Array(n*2);for(let i=0;i<n;i++){const x=a[i*6],z=a[i*6+2],h=a[i*6+3],r=Math.abs(Math.sin(x*127.1+z*311.7)*43758.5)%1,r2=Math.abs(Math.sin(x*269.5+z*183.3)*43758.5)%1;const k=species(h,a[i*6+4],a[i*6+5],r);P[i*4]=x;P[i*4+1]=a[i*6+1]-(k===4?.15:0);P[i*4+2]=z;P[i*4+3]=Math.max(k===4?.7:2.4,h)*(k===4?1.05:1.06);S[i*2]=k;S[i*2+1]=r2}

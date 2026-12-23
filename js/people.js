@@ -10,10 +10,9 @@ const LEG={jeans:hex(['414b5a','2b3340','1f2125','68727f','37414f']),slim:hex(['
 const ACC=hex(['7d7f82','a3782e','5a2129','d3cabb','2a4036','2b5a63','262b39','8a5a4a','2e2e33','9a8f80']),INN=hex(['d8d6d0','8d9196','2b313f','8fa3b8','5a2a30','303236']);
 const HP=hex(['17120f','2a1d15','3e2a1c','5a3d27','7a5a3a','a88a5c','c6ab78','74402a','8f8c88','c9c6c0','0e0c0b','4b4a49','4a3022']);
 const HAIR=[[2,3,1,4],[2,3,12,1],[8,9,11],[9,8,9],[10,0],[0,10],[3,4,2],[0,10],[0,1],[5,6,4],[8],[0],[10,0],[7,3,7]];
-import {lite,etc,etcTex,gpu} from './lite.js';
+import {lite,etc,etcTex,gpu,free,whole} from './lite.js';
 import {ORD,HOOKS} from './gfx_shared.js';
 let W=null,ready=0;
-const unz=async u=>{const r=await fetch(u);return new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())};
 function setup(j){
   const G=j.geos;let nv=0,ni=0;const info=[],by={};
   G.forEach((g,i)=>{(by[g.p]??=[]).push(i);(by[g.k]??=[]).push(i);by[g.w+'_'+g.k]=[i]});
@@ -23,7 +22,7 @@ function setup(j){
   const P=new THREE.InterleavedBuffer(new Int16Array(nv*4),4),N=new THREE.InterleavedBuffer(new Int8Array(nv*4),4),U=new THREE.BufferAttribute(new Uint16Array(nv*2),2,true),I=new THREE.BufferAttribute(new Uint32Array(ni),1),g=new THREE.BufferGeometry();
   const IA=THREE.InterleavedBufferAttribute;g.setAttribute('position',new IA(P,3,0,true));g.setAttribute('pid4',new IA(P,4,0,false));g.setAttribute('normal',new IA(N,3,0,true));g.setAttribute('ao4',new IA(N,4,0,true));g.setAttribute('uv',U);g.setIndex(I);g.dispose=()=>{};g.boundingSphere=new THREE.Sphere(new THREE.Vector3(),1); // fixed: the numbers are handed over to the graphics chip
   return W={G,by,info,geo:g,P,N,U,I,R:j.r}}
-const un=(b,o,n)=>{const r=new Int32Array(n);for(let i=0;i<n;i++)r[i]=b[o+i]|b[o+n+i]<<8;return r};
+let U2=new Int32Array(0);const un=(b,o,n)=>{if(U2.length<n)U2=new Int32Array(n*1.3|0);const r=U2;for(let i=0;i<n;i++)r[i]=b[o+i]|b[o+n+i]<<8;return r};
 function fill(b,lv){let o=0;const{G,info,P,N,U,I}=W,p=P.array,q=N.array,u=U.array,x=I.array;
   for(let i=0;i<G.length;i++)for(const l of lv){const f=info[i*3+l],n=f.nv,m=f.count,v=f.v0;const ix=un(b,o,m);o+=m*2;let hw=-1;for(let k=0;k<m;k++){const t=hw+1-ix[k];x[f.start+k]=v+t;if(t>hw)hw=t}
     for(let c=0;c<5;c++){const d=un(b,o,n);o+=n*2;let s=0;for(let k=0;k<n;k++){s+=(d[k]>>>1)^-(d[k]&1);if(c<3)p[(v+k)*4+c]=s*8;else u[(v+k)*2+c-3]=s*16}}
@@ -33,15 +32,15 @@ function fill(b,lv){let o=0;const{G,info,P,N,U,I}=W,p=P.array,q=N.array,u=U.arra
     const t=[];let ns=0;for(let k=f.start;k<f.start+m;k+=3){const d=p[x[k]*4+3]&15;if(d===4||d>11)t.push(x[k],x[k+1],x[k+2]);else{x[f.start+ns++]=x[k];x[f.start+ns++]=x[k+1];x[f.start+ns++]=x[k+2]}}x.set(t,f.start+ns);f.ns=ns}
   P.needsUpdate=N.needsUpdate=U.needsUpdate=I.needsUpdate=true;
   // nothing more to add: the graphics chip's copy is enough
-  if(lite>1||lv.includes(0))for(const a of[P,N,U,I])a.onUpload(function(){this.array=new this.array.constructor(0)})}
+  if(lite>1||lv.includes(0))for(const a of[P,N,U,I])a.onUpload(function(){const o=this.array;this.array=new o.constructor(0);free(o)});free(b)}
 const TX={skin:{value:null},things:{value:null},cloth:{value:null},fabric:{value:null}},UT={value:0};
 const tex=(f,srgb)=>etc?etcTex('people_'+f,{srgb}).ready:new THREE.TextureLoader().loadAsync('tex/people_'+f).then(t=>{const m=t.image,z=(window.G?.tier??2)<2&&m.width>2048?.5:1;if(z<1){const c=document.createElement('canvas');c.width=m.width*z;c.height=m.height*z;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(m,0,0,c.width,c.height);t.image=c}t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=8;t.flipY=false;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;return t});
 export async function loadPeople(){
-  const[j,b,s,t,c,f]=await Promise.all([fetch('data/people.json').then(r=>r.json()),unz('data/people_1.bin'),tex('skin.jpg',1),tex('things.webp',1),tex('cloth.webp'),tex('fabric.webp')]);
+  const[j,b,s,t,c,f]=await Promise.all([fetch('data/people.json').then(r=>r.json()),whole('data/people_1.bin'),tex('skin.jpg',1),tex('things.webp',1),tex('cloth.webp'),tex('fabric.webp')]);
   setup(j);fill(b,[1,2]);TX.skin.value=s;TX.things.value=t;TX.cloth.value=c;
   if(etc){f.wrapS=f.wrapT=THREE.RepeatWrapping;TX.fabric.value=f}else{const n=512,NL=9,cv=document.createElement('canvas');cv.width=n;cv.height=n*NL;const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(f.image,0,0);const a=new THREE.DataArrayTexture(new Uint8Array(x.getImageData(0,0,n,n*NL).data.buffer),n,n,NL);a.wrapS=a.wrapT=THREE.RepeatWrapping;a.minFilter=THREE.LinearMipmapLinearFilter;a.magFilter=THREE.LinearFilter;a.generateMipmaps=true;a.anisotropy=8;a.needsUpdate=true;TX.fabric.value=a;f.dispose()}
   if(!etc)for(const x of[s,t,c,TX.fabric.value])gpu.later(x);
-  if(lite>1)return;const hi=unz('data/people_0.bin').then(b=>{fill(b,[0]);ready=1});if(navigator.webdriver)await hi;
+  if(lite>1)return;const hi=whole('data/people_0.bin').then(b=>{fill(b,[0]);U2=new Int32Array(0);ready=1});if(navigator.webdriver)await hi;
 }
 // (no "flat" varyings: see world_mat.js)
 const VP=`attribute vec4 pid4,ao4;varying vec2 vU;varying vec3 vT,vL;varying float vAO,vS,vF;varying float vI;uniform float uT;

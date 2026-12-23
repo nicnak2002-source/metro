@@ -38,14 +38,17 @@ const idle=(g,ms,first=0)=>new Promise(ok=>{const s=g.fenceSync(g.SYNC_GPU_COMMA
 // Takes the list from the front. n: how many at a time; say(share): progress; limit: milliseconds after which the rest is left for the ride;
 // stop(): true to leave the rest of the list for later; rest: at least so many milliseconds of peace after each drawing, more on a slow device
 export async function prepare(r,scene,cam,target,L,{n=3,say,limit=30000,stop,rest=0}={}){const g=r.getContext(),t0=performance.now(),wait=ms=>new Promise(ok=>setTimeout(ok,ms));let made=0;const all=L.length;
-  for(let i=0;L.length;i+=n){if(performance.now()-t0>limit||g.isContextLost()||stop?.())break;say?.(1-L.length/all);
+  for(let i=0;L.length;i+=n){/* no graphics any more: nobody must wait for the rest */if(g.isContextLost()){L.length=0;break}if(performance.now()-t0>limit||stop?.())break;say?.(1-L.length/all);
     const Q=L.splice(0,n).map(x=>{const q=twin(x.o,x.m);q.f=x.f;return q}),old=r.getRenderTarget(),P=r.properties;r.setRenderTarget(target);
-    const p=r.compileAsync({traverse(f){for(const q of Q){f(q);q.pg=P.get(q.material).currentProgram?.id}},traverseVisible(){}},cam,scene);r.setRenderTarget(old);await Promise.race([p.catch(()=>{}),wait(8000)]);
+    try{r.compile({traverse(f){for(const q of Q){f(q);q.pg=P.get(q.material).currentProgram?.id}},traverseVisible(){}},cam,scene)}catch(e){console.warn('kinds',e)}r.setRenderTarget(old);
+    // until they are finished. One whose material was thrown away meanwhile (the camera went somewhere else) has no shader any more and is left out;
+    // the library's own way of waiting stops for good when that happens
+    for(const t=performance.now();performance.now()-t<8000&&!Q.every(q=>{const pg=P.get(q.material).currentProgram;return!pg||pg.isReady()});)await wait(10);
     // a finished shader stays, also while nothing near the camera uses it: else it would have to be made again later
     for(const q of Q){const pg=P.get(q.material).currentProgram;if(pg&&!HELD.has(pg)){HELD.add(pg);pg.usedTimes++}}
     // several materials often share one shader: then one drawing does for all of them
-    const N=Q.filter(q=>{const m=q.material,k=[q.pg,m.transparent?m.blending+'.'+m.premultipliedAlpha+'.'+m.blendSrc+'.'+m.blendDst:'-',m.colorWrite,q.f,q.castShadow&&m.alphaTest>0&&!q.customDepthMaterial?m.id:''].join('|');if(DONE.has(k)){drop(q);return false}DONE.add(k);return true});
-    if(N.length){made+=N.length;paint(r,scene,cam,target,N);if(!rest)await idle(g,4000);else{calm=Math.max(rest,calm);const w=await idle(g,4000,calm);calm=Math.min(700,w>12?calm+w:calm*.85)}N.forEach(keep)}else if(i%(n*8)===0)await wait(0)}
+    const N=Q.filter(q=>{const m=q.material;if(!P.get(m).currentProgram){drop(q);return false}const k=[q.pg,m.transparent?m.blending+'.'+m.premultipliedAlpha+'.'+m.blendSrc+'.'+m.blendDst:'-',m.colorWrite,q.f,q.castShadow&&m.alphaTest>0&&!q.customDepthMaterial?m.id:''].join('|');if(DONE.has(k)){drop(q);return false}DONE.add(k);return true});
+    if(N.length){made+=N.length;paint(r,scene,cam,target,N);if(!rest)await idle(g,4000);else{calm=Math.max(rest,calm);const w=await idle(g,4000,calm);calm=Math.min(700,w>12?calm+w:calm*.85)}N.forEach(keep)}else if(rest)await wait(16);else if(i%(n*8)===0)await wait(0)}
   if(made)sunAgain();return made}
 // only these few triangles, but with the lights, the fog and the shadow maps of the real scene
 function paint(r,scene,cam,target,N){const box=new THREE.Group(),C=scene.children,V=C.map(o=>o.visible),W=N.map(q=>q.material.visible),old=r.getRenderTarget(),bg=scene.background;box.children=N;for(const q of N){q.parent=box;q.material.visible=true}box.matrixAutoUpdate=false;for(const o of C)if(!o.isLight)o.visible=false;C.push(box);scene.background=null;

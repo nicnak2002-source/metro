@@ -1,6 +1,6 @@
 // Stations: platforms, canopies, underground halls, signage, live departure boards, waiting passengers.
 import * as THREE from 'three';
-import {disposeGroup,canvas,ctex} from './geo.js';
+import {disposeGroup,canvas,ctex,stex} from './geo.js';
 import {mats} from './materials.js';
 import {NET} from './net.js';
 import {pool,ground} from './world.js';
@@ -10,7 +10,7 @@ import {lite} from './lite.js';
 import {B2,Pool,skins,glow,plain,pbr,register,syncEnv,forget,lampLit,setLamps,updateLamps,LAMP,kept,C,fil,grime,dirty,rng,tier,CUTS,spend} from './stations_kit.js';
 import {attach} from './cells.js';
 import {INFO} from './stations_info.js';
-import {T,brickM,CAL,col,lampM,woodM,adverts,partMats,bay,slateRoof,rfBay,awnBay,shelter,shelterM,signT,railT,stair,bridge} from './stations_parts.js';
+import {T,brickM,CAL,col,lampM,woodM,adverts,partMats,bay,slateRoof,rfBay,awnBay,shelter,shelterM,signT,railT,stair,bridge,tidy} from './stations_parts.js';
 export const PLAT={}; // key c+dir -> info
 const H=.93,EDGE=1.47;let pBl,pBlU;
 const inf=c=>INFO[c]||INFO.SMR;
@@ -24,9 +24,9 @@ export function initStations(){
   pBl=new Pool(()=>T.blis(''),13,150,{t:[0,.7,1],n:'blis'});pBlU=new Pool(()=>T.blis('U'),13,150,{t:[0,.7,1],n:'blisU'});
   return Object.values(PLAT)}
 const SG={y:['#ffc700','#111315'],w:['#f4f4f0','#111315'],k:['#15171a','#f6f6f2']};
-function signTex(name,st){const[bg,fg]=SG[st];return ctex(canvas(1024,132,(g,w,h)=>{g.fillStyle=bg;g.fillRect(0,0,w,h);g.fillStyle=st==='y'?'#111315':'#ffc700';g.fillRect(0,0,h,h);g.fillStyle=st==='y'?'#ffc700':'#111';g.font=`700 ${h*.9}px ${CAL}`;g.textAlign='center';g.textBaseline='middle';g.fillText('M',h/2,h*.565);g.textAlign='left';g.fillStyle=fg;g.font=`700 ${h*.72}px ${CAL}`;const tw=g.measureText(name).width;g.save();g.translate(h+26,h*.565);g.scale(Math.min(1,(w-h-46)/tw),1);g.fillText(name,0,0);g.restore()}))}
+function signTex(name,st){const[bg,fg]=SG[st];return stex(canvas(1024,132,(g,w,h)=>{g.fillStyle=bg;g.fillRect(0,0,w,h);g.fillStyle=st==='y'?'#111315':'#ffc700';g.fillRect(0,0,h,h);g.fillStyle=st==='y'?'#ffc700':'#111';g.font=`700 ${h*.9}px ${CAL}`;g.textAlign='center';g.textBaseline='middle';g.fillText('M',h/2,h*.565);g.textAlign='left';g.fillStyle=fg;g.font=`700 ${h*.72}px ${CAL}`;const tw=g.measureText(name).width;g.save();g.translate(h+26,h*.565);g.scale(Math.min(1,(w-h-46)/tw),1);g.fillText(name,0,0);g.restore()}))}
 // enamel wall artwork: 19.2 m of wall, 2.45 m high
-function wallTex(P){const I=P.I,p=I.pal,R=rng(P.c.charCodeAt(0)*131+P.c.charCodeAt(1)*17+3);return ctex(canvas(2048,512,(g,w,h)=>{const n=16,pw=w/n;g.fillStyle=p[0];g.fillRect(0,0,w,h);
+function wallTex(P){const I=P.I,p=I.pal,R=rng(P.c.charCodeAt(0)*131+P.c.charCodeAt(1)*17+3);return stex(canvas(2048,512,(g,w,h)=>{const n=16,pw=w/n;g.fillStyle=p[0];g.fillRect(0,0,w,h);
     const band=(bg,fg)=>{g.fillStyle=bg;g.fillRect(0,0,w,74);g.fillStyle=fg;g.font='700 52px '+CAL;g.textBaseline='middle';for(let i=0;i<4;i++)g.fillText(P.name,i*w/4+26,42)};
     if(I.mode==='shapes'){for(let i=0;i<24;i++){g.fillStyle=p[1+Math.floor(R()*5)];const x=R()*w,y=96+R()*300,s=44+R()*92,q=Math.floor(R()*5);g.beginPath();if(q===0)g.arc(x,y,s*.6,0,7);else if(q===1)g.rect(x-s/2,y-s/2,s,s);else if(q===2){g.moveTo(x-s*.6,y+s*.5);g.lineTo(x+s*.6,y+s*.5);g.lineTo(x,y-s*.55)}else if(q===3)g.arc(x,y,s*.8,Math.PI,0);else g.rect(x-s,y-s*.12,s*2,s*.24);g.fill()}}
     else if(I.mode==='hoops'){let x=0;while(x<w){const q=pw*(1+Math.floor(R()*2.4));if(R()<.62){g.fillStyle=p[1+Math.floor(R()*5)];g.fillRect(x,0,q,h)}x+=q}}
@@ -151,7 +151,7 @@ function* buildHall(P,X,B,F,R,ppl){const{path,fr,span,place,sw,open,back:bk,sg}=
   const n0=path.idx(P.a),n1=path.idx(P.b)+1;for(const[s,i,e]of[[0,n0,-1],[L,n1,1]]){yield;const nn=nearAt(P.k,i),q=nn.slice();if(boxed(P.k,i))q.box=1;const sO=path.s[i]-P.a,A=span(Math.min(s,sO)-(e<0?.4:0),Math.max(s,sO)+(e>0?.4:0),1.6);const t=tunShell(B,A,q,{k:.9});const f=fr(s),lo=Math.min(far*sg-(shared?0:sg*.02),bk*sg),hi=Math.max(far*sg-(shared?0:sg*.02),bk*sg);headwall(B,K.conU,f,e,t.p,lo,hi,-.4,5.3,[.42,.40,.37]);
     // platform end: enamel return wall with door and gate rail
     const M=place(s,(EDGE+.35+bk)/2,0,e>0?PI/2*sg:-PI/2*sg),w=bk-EDGE-.35,g=B.m(k.en),k0=g.count;const flip=1;g.col=[.72,.71,.68];const N=Math.max(2,Math.round(w/1.0));for(let c=0;c<N;c++)for(let r=0;r<2;r++)g.tile(.03,r*1.245,-w/2+c*w/N+.004,(r+1)*1.245-.008,-w/2+(c+1)*w/N-.004,.014,[c,r,c+1,r+1],.016);g.xform(k0,M);const d=B.c(K.coatU,col(I.pal[1]).map(v=>v*.5+.05)),k1=d.count;d.rb(.045,0,w/2-1.35,.07,2.05,w/2-.42,.008);d.col=C.steel;d.rb(.07,.95,w/2-1.27,.11,1.0,w/2-1.12,.008);d.xform(k1,M);B.put(railT(1.1,'char'),place(s-e*.12,EDGE+.62,0,PI/2).scale(new THREE.Vector3(1,1,.32)))}}
-const wayMat=()=>{const x=own(new THREE.MeshBasicMaterial({map:ctex(canvas(512,96,g=>{g.fillStyle='#111315';g.fillRect(0,0,512,96);g.fillStyle='#ffc700';g.fillRect(0,0,96,96);g.lineWidth=10;g.strokeStyle='#111';g.beginPath();g.moveTo(48,80);g.lineTo(48,20);g.moveTo(24,44);g.lineTo(48,18);g.lineTo(72,44);g.stroke();g.fillStyle='#fff';g.font='700 66px '+CAL;g.textBaseline='middle';g.fillText('Way out',120,52)}))}));x.color.setScalar(.95);x.userData.noCast=true;return x};
+const wayMat=()=>{const x=own(new THREE.MeshBasicMaterial({map:stex(canvas(512,96,g=>{g.fillStyle='#111315';g.fillRect(0,0,512,96);g.fillStyle='#ffc700';g.fillRect(0,0,96,96);g.lineWidth=10;g.strokeStyle='#111';g.beginPath();g.moveTo(48,80);g.lineTo(48,20);g.moveTo(24,44);g.lineTo(48,18);g.lineTo(72,44);g.stroke();g.fillStyle='#fff';g.font='700 66px '+CAL;g.textBaseline='middle';g.fillText('Way out',120,52)}))}));x.color.setScalar(.95);x.userData.noCast=true;return x};
 // ================================================================ fine: signs, furniture, joints, clutter (drawn near the camera only)
 function* buildFine(P,crowd){const X=ctxOf(P),B=new B2(),K=skins(),k=common(),u=P.under?'U':'',{fr,span,place,gy,sw,open,back}=X,L=P.L,I=P.I,R=rng(seedOf(P)+99),ppl=P.ppl,her=I.k==='her';const F=span(0,L);
   // coping joints every 0.9 m, wall joints, drips
@@ -186,10 +186,10 @@ function* buildFine(P,crowd){const X=ctxOf(P),B=new B2(),K=skins(),k=common(),u=
   // "do not cross the line" boards on the ramp gates
   for(const[s,r]of[[.06,PI/2],[L-.06,-PI/2]]){const M=place(s,EDGE+1.75,.62,r*X.sg*-1*X.sg);const g=B.c(K.coat,'white'),n=g.count;g.rb(-.004,0,-.32,.004,.42,.32,.003);g.xform(n,M);for(const q of[0,PI])quadX(B,k.stop??=stopM(),M.clone().multiply(new THREE.Matrix4().makeRotationY(q)),.6,.38,.02,.0055)}
   return B}
-const top0=2.5;const stopM=()=>{const m=new THREE.MeshStandardMaterial({map:ctex(canvas(384,244,g=>{g.fillStyle='#f5f5f1';g.fillRect(0,0,384,244);g.strokeStyle='#b8141c';g.lineWidth=9;g.strokeRect(7,7,370,230);g.fillStyle='#b8141c';g.font='600 40px Barlow, sans-serif';g.textAlign='center';g.fillText('Passengers must not',192,88);g.fillText('pass this point',192,134);g.fillStyle='#111';g.font='500 27px Barlow, sans-serif';g.fillText('or cross the line',192,188)})),roughness:.4});return register(m,'ext')};
+const top0=2.5;const stopM=()=>{const m=new THREE.MeshStandardMaterial({map:stex(canvas(384,244,g=>{g.fillStyle='#f5f5f1';g.fillRect(0,0,384,244);g.strokeStyle='#b8141c';g.lineWidth=9;g.strokeRect(7,7,370,230);g.fillStyle='#b8141c';g.font='600 40px Barlow, sans-serif';g.textAlign='center';g.fillText('Passengers must not',192,88);g.fillText('pass this point',192,134);g.fillStyle='#111';g.font='500 27px Barlow, sans-serif';g.fillText('or cross the line',192,188)})),roughness:.4});return register(m,'ext')};
 function addPeople(P,crowd){const X=ctxOf(P),R=rng(seedOf(P)+7),u=P.under,K=common(),L=P.ppl;const cnt=Math.round(crowd*(u?26:13));for(let i=0;i<cnt;i++){const s=P.L*(.08+.84*Math.min(1,Math.max(0,.5+(R()+R()-1)*.9))),x=EDGE+1.25+R()*Math.max(.3,Math.min(P.back,EDGE+4)-EDGE-2.0);L.push([X.place(s,x),0,0,0,'stand',PI/2+(R()-.5)*1.5+(R()<.2?PI:0)])}
   if(!L.length)return;const v=new THREE.Vector3(),q=L.map(([m,x,y,z,pose,ry])=>{v.set(x,y,z).applyMatrix4(m);const dx=m.elements[0],dz=m.elements[2];return{pose,x:v.x,y:v.y,z:v.z,ry:Math.atan2(-dz,dx)+ry,seed:1+Math.floor(R()*1e5)}});const pg=buildPeople(q,u?K.pm.stn:K.pm.ext);P.people=pg;P.g.add(pg);pg.updateMatrixWorld(true)}
-function drop(P,scene){if(job?.P===P)job=null;scene.remove(P.g);P.g.traverse(o=>{if(o.isMesh&&o.material.userData.own){o.material.map?.dispose();o.material.dispose()}});P.sign.map.dispose();P.sign.dispose();forget(P.sign);if(P.wall)forget(P.wall);P.wall=null;disposeGroup(P.g);P.board.t.dispose();P.board.m.dispose();(P.under?pBlU:pBl).del(P.key);setLamps(P.key,null);lampDirty=true;P.g=P.fine=P.people=P.way=null}
+function drop(P,scene){if(job?.P===P)job=null;scene.remove(P.g);P.g.traverse(o=>{if(o.isMesh&&o.material.userData.own){o.material.map?.dispose();o.material.dispose()}});P.sign.map.dispose();P.sign.dispose();forget(P.sign);if(P.wall)forget(P.wall);P.wall=null;disposeGroup(P.g);P.board.t.dispose();P.board.m.dispose();(P.under?pBlU:pBl).del(P.key);setLamps(P.key,null);lampDirty=true;P.g=P.fine=P.people=P.way=P.sign=P.board=P.halo=P.ppl=P.mir=P.txt=null}
 let lampDirty=false;
 // every material a station can have, each on one small thing, so that all of them can be made ready before a ride
 // a hall wall lit from behind, as some stations have
@@ -203,11 +203,11 @@ export function updateStations(scene,x,z,r,crowd,ms=1e9){MIR.value=[0,.8,1][tier
     if(!P.g){if(d<r&&d<bd){bd=d;go=[P,newBase]}continue}
     if(!P.fine){if(d<Math.min(r,320)&&d<bd){bd=d;go=[P,newFine]}}else P.fine.visible=d<P.L/2+(lite?75:[110,160,230][tier()]);
     if(P.halo)P.halo.visible=d<P.L/2+30&&tier()>0;if(d>r*1.4)drop(P,scene)}
-  if(!job&&go)job={P:go[0],it:go[1](go[0],crowd,scene)};if(!job)return false;if(spend(job.it,ms))job=null;return true}
+  if(!job&&go){tidy();job={P:go[0],it:go[1](go[0],crowd,scene)}}if(!job)return false;if(spend(job.it,ms))job=null;return true}
 // the station being built, the nearest first, a few milliseconds of work per frame
 let job=null;
-function* newBase(P,crowd,scene){const b=yield* buildBase(P,crowd);yield;const g=yield* b.parts({cut:CUTS});g.name='station';g.position.set(P.x,P.y,P.z);if(P.Bm){yield;const m=yield* P.Bm.parts({cut:CUTS});g.add(m);P.halo=mirror(P,m,g)}yield;
-  g.updateMatrixWorld(true);P.g=g;scene.add(g);const L=P.bl.map(m=>{m.elements[12]+=P.x;m.elements[13]+=P.y;m.elements[14]+=P.z;return m});(P.under?pBlU:pBl).add(P.key,L);P.bl=null;if(P.LP?.length)setLamps(P.key,P.LP);lampDirty=true}
+function* newBase(P,crowd,scene){const b=yield* buildBase(P,crowd);yield;const g=yield* b.parts({cut:CUTS});g.name='station';g.position.set(P.x,P.y,P.z);if(P.Bm){yield;const m=yield* P.Bm.parts({cut:CUTS});P.Bm=null;g.add(m);P.halo=mirror(P,m,g)}yield;
+  g.updateMatrixWorld(true);P.g=g;scene.add(g);const L=P.bl.map(m=>{m.elements[12]+=P.x;m.elements[13]+=P.y;m.elements[14]+=P.z;return m});(P.under?pBlU:pBl).add(P.key,L);P.bl=null;if(P.LP?.length)setLamps(P.key,P.LP);lampDirty=true;/* the plan it was built from, a megabyte or more, hangs on these */P.lp=P.LP=null}
 function* newFine(P,crowd){const b=yield* buildFine(P,crowd);yield;const f=yield* b.parts({cut:CUTS});f.name='fittings';yield;addPeople(P,crowd);yield;P.fine=f;P.g.add(f);P.g.updateMatrixWorld(true);globalThis.G?.prep?.(f)}
 // the hall seen in the polished floor: the same meshes reflected through the plane of the platform
 function mirror(P,m,g){const X=ctxOf(P),a=X.fr(0),b=X.fr(P.L),t=new THREE.Vector3(b.x-a.x,b.y-a.y,b.z-a.z).normalize(),s=new THREE.Vector3(-t.z,0,t.x).normalize(),n=new THREE.Vector3().crossVectors(s,t).normalize();if(n.y<0)n.negate();const d=n.dot(new THREE.Vector3((a.x+b.x)/2,(a.y+b.y)/2+H,(a.z+b.z)/2));

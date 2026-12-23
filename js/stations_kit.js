@@ -98,7 +98,7 @@ export class B2 extends Builder{
   m(mat){let g=this.g.get(mat);if(!g)this.g.set(mat,g=new G2());g.col=[1,1,1];return g}
   c(mat,col){const g=this.m(mat);g.col=typeof col==='string'?C[col]:col;return g}
   // place a template (a finished B2) by matrix; tint multiplies its vertex colours
-  put(T,M,tint){for(const[m,g]of T.g){if(!g.i.length)continue;g.pos??=new Float32Array(g.p);let L=this.pl.get(m);if(!L)this.pl.set(m,L=[]);L.push([g,M,tint])}return this}
+  put(T,M,tint){for(const[m,g]of T.g){if(!g.i.length)continue;let L=this.pl.get(m);if(!L)this.pl.set(m,L=[]);L.push([g,M,tint])}return this}
   build(o){return spend(this.parts(o),1e9)[0]}
   // the same in small steps, so that no frame has to pay for a whole station
   *parts(o={}){const G=new THREE.Group(),mats=new Set([...this.g.keys(),...this.pl.keys()]);let w=0;
@@ -110,6 +110,8 @@ export class B2 extends Builder{
       const me=new THREE.Mesh(b,m);me.castShadow=o.cast!==false&&!m.transparent&&!m.userData.noCast;me.receiveShadow=true;me.matrixAutoUpdate=false;if(m.userData.order)me.renderOrder=m.userData.order;if(cx)attach(me);G.add(me);if((w+=nv)>4000){w=0;yield}}
     G.matrixAutoUpdate=o.auto??true;return G}
 }
+// A finished part that is kept for further use, in lists of 4 and 2 bytes a number. The open lists it was made in take 8 and more.
+export const packed=B=>{if(B.g)for(const g of B.g.values()){const I=g.p.length/3>65535?Uint32Array:Uint16Array;for(const k of['p','n','u','c'])g[k]=new Float32Array(g[k]);g.i=new I(g.i)}return B};
 // Runs work that can pause (a generator) for about ms milliseconds; [result] once it is finished
 export const spend=(it,ms)=>{const t=performance.now()+ms;let q;do q=it.next();while(!q.done&&performance.now()<t);return q.done?[q.value]:null};
 // round the corners of an open 2-D profile
@@ -121,7 +123,7 @@ export class Pool{
   // list of Matrix4 in world space
   add(id,L){if(!L.length)return;const A=new Float64Array(L.length*16);let x=0,z=0;L.forEach((m,i)=>{A.set(m.elements,i*16);x+=m.elements[12];z+=m.elements[14]});x/=L.length;z/=L.length;let R=0;for(const m of L)R=Math.max(R,Math.hypot(m.elements[12]-x,m.elements[14]-z));this.sets.set(id,{A,x,z,R,n:L.length});this.dirty=true}
   del(id){if(this.sets.delete(id))this.dirty=true}
-  update(scene,x,z){const T=tier(),r=this.r*(this.o.t?this.o.t[T]:[.5,.75,1][T]);const st=this.o.step||Math.max(.8,r*.09);
+  update(scene,x,z,later){const T=tier(),r=this.r*(this.o.t?this.o.t[T]:[.5,.75,1][T]);if(later&&!this.im&&r)return 1;const st=this.o.step||Math.max(.8,r*.09);
     // only what lies in front of the camera, with room to spare; looked at again when the view turns
     const c=globalThis.cam,e=c?.matrixWorld.elements,fx=e?-e[8]:0,fz=e?-e[10]:0,fl=Math.hypot(fx,fz),ha=c?Math.atan(Math.tan(c.fov*.00872665)*Math.max(1,c.aspect)):2,cone=!!c&&fl>.6&&ha<1.15,yaw=cone?Math.atan2(fx,fz):9,tn=Math.abs(((yaw-(this.yaw??0)+Math.PI*3)%(Math.PI*2))-Math.PI);
     if(!this.dirty&&Math.hypot(x-this.x,z-this.z)<st&&r===this.lr&&cone===this.cone&&(!cone||tn<.2&&ha<=this.ha+.02))return;this.dirty=false;this.x=x;this.z=z;this.lr=r;this.cone=cone;this.yaw=yaw;this.ha=ha;
@@ -142,5 +144,6 @@ export class Pool{
 HOOKS.push(()=>{for(const p of pools)p.trim()});
 // several pools over the same places: a detailed set close by and a simple one further off, or one part in several pieces
 export class Pair{constructor(...p){this.p=p}add(i,L){for(const q of this.p)q.add(i,L)}del(i){for(const q of this.p)q.del(i)}}
-export const updatePools=(scene,x,z)=>{for(const p of pools)p.update(scene,x,z)};
+// gentle: the first use of a kind of part prepares its shapes, so on the map only one new kind per call. Tells how many are still to come
+export const updatePools=(scene,x,z,gentle)=>{let one=false,left=0;for(const p of pools){const was=p.im;left+=p.update(scene,x,z,one)||0;if(gentle&&!was&&p.im)one=true}return left};
 export const poolStats=()=>pools.map(p=>[p.o.n,p.im?p.im.reduce((s,g)=>s+g.v,0):0]);

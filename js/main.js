@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {lite,light,crashed,tired,hint,mark,lower,gpu,clearLite,pref,setPref,stage,lastStage,undo} from './lite.js';
 import {HOOKS} from './gfx_shared.js';
+import {even,beatMs,wallNow,begin,end} from './clock.js';
 import {gather,news,prepare,afresh,refresh} from './kinds.js';
 import {loadNet,NET,LINE} from './net.js';
 import {Traffic,initTraffic,PROFILE,localClock,destOf,stateAt} from './traffic.js';
@@ -17,18 +18,19 @@ import {osgb} from './osgb.js';
 import * as WORLD from './world.js';
 import {city,startCity,stopCity,updateCity,cityCredit} from './city3d.js';
 import {MetroMap} from './map.js';
-import {A,S,startAudio,setVolume,say} from './audio.js';
+import {A,S,startAudio,setVolume,say,rest} from './audio.js';
 const $=i=>document.getElementById(i),body=document.body,clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pb=(f,t)=>{$('pb').style.width=f*100+'%';if(t){$('pl').textContent=t;stage(t.toLowerCase())}};const tick=()=>new Promise(r=>setTimeout(r,0));
 let renderer,scene,cam,sky,post,map,mini,tr,sun,hemi,spot,spill,sigs=[];
 const G={mode:'load',offset:0,sel:null,focus:null,view:'saloon',yaw:0,pitch:0,walk:{u:20,x:.0,sit:false},plat:null,drive:null,tun:0,q:'auto',wx:'cloud',time:0,shake:0};
 window.G=G;
-const simNow=()=>Date.now()+G.offset;
+const simNow=()=>wallNow()+G.offset;
 // ------------------------------------------------------------------ boot
-async function boot(){
+async function boot(){const was=store('metro-where'),same=tab('metro-on')==='1';
   await Promise.all(['700 20px Rokkitt','500 20px Rokkitt','500 20px Barlow','600 20px Barlow','600 20px "Barlow Condensed"'].map(f=>document.fonts.load(f)));
   pb(.06);await loadNet();setRaw(NET.raw);initTraffic();
-  renderer=new THREE.WebGLRenderer({canvas:$('gl'),antialias:false,powerPreference:'high-performance'});renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.NoToneMapping;renderer.info.autoReset=true;
+  renderer=new THREE.WebGLRenderer({canvas:$('gl'),antialias:false,powerPreference:'high-performance'});$('gl').addEventListener('webglcontextlost',noGraphics);
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.NoToneMapping;renderer.info.autoReset=true;
   scene=new THREE.Scene();scene.matrixAutoUpdate=false;cam=new THREE.PerspectiveCamera(66,1,.08,16000);post=new Post(renderer);sky=new SkyDome(renderer);scene.add(sky.mesh);{const add=scene.add;scene.add=function(...o){add.apply(this,o);for(const q of o)G.prep?.(q);return this}}
   sun=new THREE.DirectionalLight('#fff',3);sun.castShadow=true;sun.shadow.bias=-.00025;sun.shadow.normalBias=.03;scene.add(sun,sun.target);
   hemi=new THREE.AmbientLight('#8fa4c4',0);scene.add(hemi);
@@ -44,10 +46,28 @@ async function boot(){
   map.room=card=>{const W=innerWidth,H=innerHeight,q=k=>$(k).getBoundingClientRect(),s=q('side'),t=q('tools'),side=s.width<W*.7,low=t.top>H/2,R=[side?s.right:0,low?0:t.bottom,W,side?H:s.top];if(low)R[3]=Math.min(R[3],t.top);if(card&&!$('card').hidden){const c=q('card');if(c.width>W*.7)R[3]=Math.min(R[3],c.top);else R[2]=c.left}return R[2]-R[0]>60&&R[3]-R[1]>60?R:[0,0,W,H]};
   map.resize();map.fit();G.map=map;
   pb(.75,'Loading materials');let n=0;const all=[...loads];all.forEach(p=>p.then(()=>pb(.75+.22*(++n/all.length))));await Promise.race([Promise.all(all),new Promise(r=>setTimeout(r,25000))]);
-  await Promise.race([pollLive(),new Promise(r=>setTimeout(r,4500))]);setLight(true);ui();tr.update(simNow(),0);pb(1);$('load').style.opacity=0;setTimeout(()=>$('load')?.remove(),520);setMode('map');map.fit();requestAnimationFrame(loop);window.done=1;
-  if(crashed)notice('The game stopped suddenly last time, so it now uses less detail to keep running. If you closed it yourself, you can put the detail back.'+(lastStage?' It stopped at: '+lastStage+' (v3.0).':''),'OK',()=>{},'I closed it myself',()=>{undo();location.reload()});
-  $('gl').addEventListener('webglcontextlost',e=>{e.preventDefault();mark(false);lower();notice('The graphics stopped because this device ran out of memory. Restart with less detail to carry on.','Restart',()=>location.reload())})}
-function notice(t,b,f,b2,f2){const d=$('notice');d.querySelector('p').textContent=t;const k=d.querySelector('button');k.textContent=b;k.onclick=()=>{d.close();f()};let z=d.querySelector('.two');z?.remove();if(b2){z=k.cloneNode();z.className='two';z.style.marginLeft='8px';z.textContent=b2;z.onclick=()=>{d.close();f2()};k.after(z)}d.open||d.showModal()}
+  await Promise.race([pollLive(),new Promise(r=>setTimeout(r,4500))]);setLight(true);ui();tr.update(simNow(),0);pb(1);$('load').style.cssText+=';opacity:0;pointer-events:none';setTimeout(()=>$('load')?.remove(),520);setMode('map');map.fit();requestAnimationFrame(loop);window.done=1;
+  if(crashed){const w=back(was);notice('The game stopped suddenly last time, so it now uses less detail to keep running. If you closed it yourself, you can put the detail back.'+(lastStage?' It stopped at: '+lastStage+' (v3.1).':''),...(w?[['Back to where I was',w],['Stay on the map',()=>{}]]:[['OK',()=>{}]]),['I closed it myself',()=>{undo();location.reload()}])}
+  if(store('metro-back')==='1'){store('metro-back','0');back(was)?.()}
+  // the same tab, loaded again in the middle of a ride: phones do that when a page has been in the background
+  else if(same&&!crashed){const w=back(was);if(w)notice('Carry on where you were?',['Back to where I was',w],['Stay on the map',()=>{}])}}
+// The graphics are gone, and only a fresh start brings them back. iPhones and iPads take them away from a page in the background: that is no shortage, so it starts again by itself
+// when somebody comes back to it, with all its detail and in the same place. Otherwise the memory ran out.
+let seen=-1e9;document.addEventListener('visibilitychange',()=>{if(!document.hidden)seen=performance.now()});
+function noGraphics(e){e.preventDefault();if(G.gone)return;G.gone=1;mark(false);hint(false);rest();note();const w=back(),again=()=>{if(w)store('metro-back','1');location.reload()};
+  if((document.hidden||performance.now()-seen<4000)&&Date.now()-(+store('metro-auto')||0)>6e4){const f=()=>{if(document.hidden)return;store('metro-auto',String(Date.now()));again()};document.addEventListener('visibilitychange',f);setTimeout(f,200);return}
+  lower();notice('The graphics stopped because this device ran out of memory. Restart with less detail to carry on'+(w?' where you were.':'.'),['Restart',again])}
+// something that goes wrong in every single picture would leave the game standing still without a word. (Twice in two minutes: then not back to the same place)
+let slips=0;setInterval(()=>{slips=0},5000);addEventListener('error',e=>{if(!window.done||G.gone||++slips<40)return;G.gone=1;mark(false);rest();note();const w=Date.now()-(+store('metro-slip')||0)>12e4&&back();store('metro-slip',String(Date.now()));
+  notice('Something went wrong ('+String(e.message||'no details').slice(0,90)+'). Restart to carry on'+(w?' where you were.':'.'),['Restart',()=>{if(w)store('metro-back','1');location.reload()}])});
+// a message with its buttons: [text, what it does]
+function notice(t,...B){const d=$('notice');d.querySelector('p').textContent=t;d.querySelector('div').replaceChildren(...B.map(([b,f],i)=>{const k=document.createElement('button');k.type='button';k.textContent=b;if(!i)k.className='go';k.onclick=()=>{d.close();f()};return k}));d.open||d.showModal()}
+// where somebody is, written down now and then: after a restart one tap leads back there (or none, if the restart was their own tap)
+const tab=(k,v)=>{try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v)}catch{return null}};
+const note=()=>{tab('metro-on',G.mode==='ride'||G.mode==='platform'?'1':'0');const f=G.focus,P=G.plat?.P,w={o:Math.abs(G.offset)<1500?0:G.offset,t:Date.now()};store('metro-where',JSON.stringify(G.mode==='ride'&&f?{...w,k:f.k,id:f.id,s:f.s|0,v:G.view,d:f.player?1:0}:G.mode==='platform'&&P?{...w,c:G.plat.c,q:P.dir}:null))};
+setInterval(()=>{if(G.mode==='ride'||G.mode==='platform')note()},4000);
+function back(j=store('metro-where')){let w;try{w=JSON.parse(j)}catch{}if(!w||!(Math.abs(Date.now()-w.t)<9e5))return null;
+  return()=>{G.offset=w.o;feedLabel();tr.trains.clear();tr.update(simNow(),0);if(w.c)return PLAT[w.c+w.q]&&stand(w.c,w.q);const t=tr.trains.get(w.id)||[...tr.trains.values()].filter(t=>t.k===w.k).sort((a,b)=>Math.abs(a.s-w.s)-Math.abs(b.s-w.s))[0];if(t)w.d?drive(t):enter(t,w.v||'saloon')}}
 // ------------------------------------------------------------------ quality, light, weather
 // phones run High with the middle set of effects; nothing but the player's own choice of Low leads to the plain look
 const tierOf=q=>q==='low'||lite>2?0:q==='mid'||lite||G.slow?1:2;
@@ -58,16 +78,18 @@ function slowGpu(){const o=store('metro-slow');if(o==='0'||o==='1')return +o;con
 // Hold an even pace: first a few pixels fewer, then a steady 30 a second at full sharpness if 60 is out of reach. Now and then it tries to go back up.
 const LV=lite?[[1,0],[.88,0],[.78,0],[1,1],[.86,1],[.74,1],[.62,1]]:[[1,0],[.87,0],[.75,0],[.65,0],[1,1],[.85,1],[.7,1]];
 let lv=0,bad=0,good=0,need=30,tried=false;
-const setLv=i=>{lv=i;rs=LV[i][0];G.half=LV[i][1];G.lv=i;dpr=baseDpr*rs;resize()};
-let long=0;function pace(real){if(performance.now()-(G.t0||0)<2500){fps=[];return}if(real>.25&&++long<6){fps=[];return}if(real<=.25)long=0;fps.push(real);if(long&&fps.length>=4)while(fps.length<40)fps.push(real);if(fps.length<(G.half?24:40))return;const m=fps.sort((a,b)=>a-b)[fps.length>>1];fps=[];G.ms=m*1000;
-  if(m<(G.half?.040:.0205)){bad=0;good++;if(tried&&good>3)tried=false;if(lv&&good>=need){good=0;tried=true;setLv(lv-1)}return}
-  good=0;if(++bad<2)return;bad=0;if(tried){need=Math.min(240,need*2);tried=false}if(lv<LV.length-1)setLv(lv+1);if(lv>3&&G.tier===2)G.wantSlow=1}
+// (a canvas that changes size is empty until it is drawn again, so that waits for the start of the next picture: done after the drawing it shows as a dark blink)
+let fit=0;const setLv=i=>{lv=i;rs=LV[i][0];G.half=LV[i][1];G.lv=i;dpr=baseDpr*rs;fit=1},refit=()=>{if(fit){fit=0;resize()}};
+let long=0;function pace(real){if(performance.now()-(G.t0||0)<2500){fps=[];return}if(real>.25&&++long<6){fps=[];return}if(real<=.25)long=0;fps.push(real);if(long&&fps.length>=4)while(fps.length<40)fps.push(real);if(fps.length<(G.half?24:40))return;const late=fps.filter(x=>x>(G.half?.042:.025)).length/fps.length,m=fps.sort((a,b)=>a-b)[fps.length>>1];fps=[];G.ms=m*1000;G.late=late;
+  // an even pace counts, not a good average: with one picture in six coming late, the eye sees lag
+  if(m<(G.half?.040:.0205)&&late<=.15){bad=0;if(late>.05)return;good++;if(tried&&good>3)tried=false;if(lv&&good>=need){good=0;tried=true;setLv(lv-1)}return}
+  good=0;if(++bad<2)return;bad=0;if(tried){need=Math.min(960,need*2);tried=false}if(lv<LV.length-1)setLv(lv+1);if(lv>3&&G.tier===2)G.wantSlow=1}
 // Time a few frames behind the loading screen and start at the setting this device can hold, instead of hunting for it during the ride.
 function calibrate(){if(navigator.webdriver&&!window.CAL||G.mode==='map')return;const g=renderer.getContext(),px=new Uint8Array(4),T=[];
   for(let i=0;i<9;i++){const a=performance.now();post.render(scene,cam,ex,G.time+=.016);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,px);const d=performance.now()-a;if(i>2)T.push(d);if(d>400&&i>2)break}
   T.sort((a,b)=>a-b);const m=T[T.length>>1],now=LV[lv][0]**2,at=r=>m*(.4+.6*r*r)/(.4+.6*now);G.cal=m;let i=LV.findIndex(([r,h])=>at(r)<=(h?27:13.5));if(i<0)i=LV.length-1;bad=good=0;tried=false;if(i!==lv)setLv(i)}
 function resize(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(dpr);renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();post.size(Math.floor(w*dpr),Math.floor(h*dpr))}
-addEventListener('resize',()=>renderer&&resize());
+addEventListener('resize',()=>{fit=1});
 let lk='',exT=1,ex=1,envSpace='',lightNext=null;
 function setLight(force){const ms=simNow(),s=sunAt(ms),w={clear:[.18,1,0],cloud:[.5,.92,0],grey:[.96,.16,0],rain:[1,.07,1]}[G.wx],e=Math.sin(s.el);G.sun=s;G.day=clamp((e+.10)/.24,0,1);
   const key=[Math.round(s.el*70),Math.round(s.az*14),G.wx].join();U.night.value=clamp((.10-e)/.14,0,1);U.wet.value=w[2];G.rain=w[2];
@@ -148,9 +170,9 @@ const calmly=crashed||tired;let early=false;async function ahead(){if(early||cal
   try{await pause(700);while(G.mode==='map'){if(off()||gpu.line.length){await pause(150);continue}
       if(tierQ!==G.tier){setEnv('ext',G.skyEnv,1);setEnv('stn',sky.rts.hall.texture,1);setEnv('int',sky.rts.int.texture,1);envSpace='';for(const f of HOOKS)f(cam,G.time,scene);const a=actor(true);if(!a.tm.people)a.tm.populate(.5,38)}
       queue();if(!todo.length){hint(!!G.sel&&G.left>0);await pause(500);continue}
-      hint(true);stage('map, getting ready');await make({n:1,stop:()=>off()||tierQ!==G.tier,limit:1e9,rest:60});if(G.mode==='map')stage('map')}}catch(e){console.warn(e)}finally{early=false;hint(false)}}
+      hint(true);stage('map, getting ready');await make({n:1,stop:()=>off()||tierQ!==G.tier,limit:1e9,rest:60});await pause(0);if(G.mode==='map')stage('map')}}catch(e){console.warn(e)}finally{early=false;hint(false)}}
 // behind the loading screen, at the same time as the scenery
-async function surfaces(done){try{await making;while(!placed)await pause(20);for(const f of HOOKS)f(cam,G.time,scene);while(!done()){queue();if(todo.length)await make({stop:done,limit:1e9});else await pause(100)}}catch(e){console.warn(e)}}
+async function surfaces(done){try{await making;while(!placed)await pause(20);for(const f of HOOKS)f(cam,G.time,scene);while(!done()){queue();if(todo.length){await make({stop:done,limit:1e9});await pause(0)}else await pause(100)}}catch(e){console.warn(e)}}
 let nearT=0,nearK='';function nearby(){const s=G.sel,k=s.train||s.station,n=performance.now();if(k!==nearK){nearK=k;nearT=n+200}if(n<nearT||document.hidden||n-touchT<150)return;const t=tr.trains.get(s.train),q=t?NET.routes[t.k].at(t.s-30,{}):NET.stationXZ[s.station];if(!q)return;cam.position.set(q.x??q[0],cam.position.y,q.z??q[1]);rush(9);if(!G.left)nearT=n+1500}
 async function warm(){await making;await gpu.flush();fadeT('Preparing the graphics');try{for(const f of HOOKS)f(cam,G.time,scene);
     // a few at a time: building all of them at once takes a phone to its memory limit
@@ -158,17 +180,17 @@ async function warm(){await making;await gpu.flush();fadeT('Preparing the graphi
   G.warm=0;for(let i=0;i<150&&G.warm<3;i++)await pause(20);G.warm=null;refresh(renderer,scene,cam,dot())}
 // one at a time: more taps while the loading screen is up do nothing
 let fading=false;async function fade(fn){if(fading)return;fading=true;let ready=false;try{$('fade').classList.add('on');fadeT();await pause(380);if(G.wantSlow&&!G.slow){G.slow=1;store('metro-slow','1');setLv(0);setQuality(G.q)}
-  fn();placed=false;G.hold=true;fadeT('Loading the scenery');if(!window.TEST)surfaces(()=>ready);
+  fn();note();placed=false;G.hold=true;fadeT('Loading the scenery');if(!window.TEST)surfaces(()=>ready);
   // hold the fade until the scenery round the camera exists; time with the page in the background does not count
-  let n=0,l=performance.now(),top=1,part=0;for(await pause(30);;await pause(window.TEST?60:0)){const a=performance.now();n+=Math.min(250,a-l);l=a;if(placed&&!window.TEST)rush(24);if(placed&&G.left===0&&n>150||n>(window.TEST?90000:14000))break;
+  let n=0,l=performance.now(),top=1,part=0;for(await pause(30);;await pause(window.TEST?60:0)){const a=performance.now();n+=Math.min(250,a-l);l=a;if(placed&&!window.TEST)rush(24);if(placed&&G.left===0&&n>150||n>(window.TEST?90000:14000)||G.gone)break;
     top=Math.max(top,G.left);if(n>700&&part<(part=Math.max(part,Math.floor(20*(1-G.left/top))*5)))fadeT('Loading the scenery '+part+'%')}
-  ready=true;await warm();calibrate();stage('riding')}catch(e){console.error(e)}finally{ready=true;fading=G.hold=false;G.t0=performance.now();fadeT();$('fade').classList.remove('on')}}
+  ready=true;if(!G.gone){await warm();calibrate();stage('riding')}}catch(e){console.error(e)}finally{ready=true;fading=G.hold=false;G.t0=performance.now();fadeT();$('fade').classList.remove('on')}}
 function enter(t,view='saloon'){startAudio();fade(()=>{leave();tr.trains.set(t.id,t);G.focus=t;G.next=null;setMode('ride');setView(view);strip(t);if(view==='saloon'){G.walk={u:17.4,x:.88,sit:false,seat:null};sitDown()}announce(t,true)})}
 function drive(t){startAudio();fade(()=>{leave();tr.trains.set(t.id,t);G.focus=t;setMode('ride');takeOver(t);body.dataset.drive=1;G.view='cab';setView('cab');strip(t);msg(HELP,5200)})}
 function stand(c,dir){startAudio();fade(()=>{leave();const P=PLAT[c+(dir||'in')]||PLAT[c+'out'];G.plat={c,P,u:P.L*.42,x:2.6};G.yaw=P.sg>0?Math.PI*.5+.5:-Math.PI*.5-.5;G.pitch=-.03;setMode('platform');G.view='platform';setView('platform')})}
 function leave(){if(G.focus)release(G.focus);G.focus=null;G.plat=null;delete body.dataset.drive}
-function toMap(){leave();try{speechSynthesis.cancel()}catch{}setMode('map');A.ready&&[A.own,A.other].forEach(o=>o.update({v:0,eff:0,level:0,tunnel:0,inside:0},.1))}
-function setMode(m){G.mode=m;mark(m==='ride'||m==='platform');body.dataset.mode=m;if(m==='map')stage('map');$('hud').hidden=m==='map';if(m==='map'){map.resize();map.dirty=true;ahead()}}
+function toMap(){leave();try{speechSynthesis.cancel()}catch{}setMode('map');rest()}
+function setMode(m){G.mode=m;mark(m==='ride'||m==='platform');body.dataset.mode=m;if(m==='map')stage('map');$('hud').hidden=m==='map';if(m==='map'){note();map.resize();map.dirty=true;ahead()}else map.rest()}
 const VIEWS=[['cab','Cab','1'],['saloon','Saloon','2'],['chase','Outside','3'],['track','Trackside','4']];
 function setView(v){G.view=v;G.fixed=null;if(v!=='platform'){G.yaw=v==='saloon'?0:v==='chase'?.5:0;G.pitch=v==='chase'?.16:-.02}
   const drv=!!G.focus?.player;const L=G.mode==='platform'?[['swap','Other platform','P'],['board','Board train','E'],['map','Map','M']]:[...VIEWS,...(v==='saloon'?[['sit','Sit or stand','C'],['off','Get off here','E']]:[]),...(!drv?[['take','Take the controls','T']]:[]),['map','Map','M']];
@@ -212,8 +234,8 @@ function ui(){
   for(const k of['list','card'])$(k).addEventListener('pointerdown',()=>{held=performance.now()+1500});for(const q of['pointerup','pointercancel'])addEventListener(q,()=>{if(holds())held=performance.now()+(q==='pointerup'?400:0)},true);
   $('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.m){held=0;$('tod').value=480;$('tod').oninput({target:$('tod')});return}if(b.dataset.t){const t=tr.trains.get(b.dataset.t);if(!t){held=0;return list()}select({train:b.dataset.t});const q=NET.routes[t.k].at(t.s);map.focus(q.x,q.z)}else{select({station:b.dataset.s});const q=NET.stationXZ[b.dataset.s];map.focus(q[0],q[1])}});
   const tab=x=>{held=0;G.tab=x;$('tabT').className=x==='t'?'on':'';$('tabS').className=x==='s'?'on':'';list()};$('tabT').onclick=()=>tab('t');$('tabS').onclick=()=>tab('s');$('find').oninput=()=>list();G.tab='t';
-  $('vol').oninput=e=>{setVolume(+e.target.value)};$('wx').onchange=e=>{G.wx=e.target.value;setLight(true)};$('qual').onchange=e=>{const v=e.target.value;setPref(v);if(v==='high'||v==='mid')clearLite();if((v==='low')!==light||lite>1&&!light)return notice('The game needs to reload to change the picture quality.','Reload',()=>location.reload());G.tier=undefined;setQuality(v)};$('sea').onchange=e=>{const v=e.target.value;setSeason(v==='auto'?localClock(simNow()).date.month:+v)};setSeason(localClock(simNow()).date.month);
-  $('tod').oninput=e=>{const c=localClock(Date.now());G.offset=(+e.target.value*60-c.sec)*1000;tr.trains.clear();tr.update(simNow(),0);select(null);list()};cityUI();$('bNow').onclick=()=>{G.offset=0;tr.trains.clear();tr.update(simNow(),0);list()};
+  $('vol').oninput=e=>{setVolume(+e.target.value)};$('wx').onchange=e=>{G.wx=e.target.value;setLight(true)};$('qual').onchange=e=>{const v=e.target.value;setPref(v);if(v==='high'||v==='mid')clearLite();if((v==='low')!==light||lite>1&&!light)return notice('The game needs to reload to change the picture quality.',['Reload',()=>location.reload()]);G.tier=undefined;setQuality(v)};$('sea').onchange=e=>{const v=e.target.value;setSeason(v==='auto'?localClock(simNow()).date.month:+v)};setSeason(localClock(simNow()).date.month);
+  const clock=o=>{G.offset=o;feedLabel();tr.trains.clear();tr.update(simNow(),0)};$('tod').oninput=e=>{const c=localClock(Date.now());clock((+e.target.value*60-c.sec)*1000);select(null);list()};cityUI();$('bNow').onclick=()=>{clock(0);list()};
   const dv=()=>G.focus?.drv,nud=x=>{const d=dv();if(!d)return;d.auto=false;d.h=clamp(Math.round((d.h+x)*4)/4,-1,1);S.click()};$('up').onclick=()=>nud(.25);$('dn').onclick=()=>nud(-.25);$('off').onclick=()=>{const d=dv();if(d){d.h=0;d.auto=false;S.click()}};$('em').onclick=()=>dv()&&emergency(G.focus);$('drs').onclick=()=>dv()&&doors(G.focus);$('hrn').onclick=()=>S.horn(G.tun);$('auto').onclick=autoD;$('rel').onclick=()=>{release(G.focus);delete body.dataset.drive;setView('saloon');G.walk={u:17.4,x:0,sit:false}};
   document.querySelectorAll('#walk button').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.w]=1};b.onpointerup=b.onpointercancel=()=>delete keys[b.dataset.w]});
   const H=$('handle');const mv=e=>{const r=H.getBoundingClientRect(),d=dv();if(!d)return;d.auto=false;let v=1-2*(e.clientY-r.top)/r.height;v=(v+0)/.92;d.h=Math.abs(v)<.07?0:clamp(v,-1,1)};H.addEventListener('pointerdown',e=>{H.setPointerCapture(e.pointerId);mv(e)});H.addEventListener('pointermove',e=>{if(e.buttons)mv(e)});document.querySelectorAll('#ctl button').forEach(b=>b.addEventListener('click',()=>b.blur()))}
@@ -287,7 +309,7 @@ function hmis(t,w=-1){const p=NET.routes[t.k];let g;if((w<0||w===0)&&fresh(0,[Ma
 let hT=0,bT=0,lT=0,mT=0;
 // tap the speed dial for a readout of how fast the game runs here
 const PF={n:0,t:0,js:0,worst:0,on:false};$('dial').addEventListener('click',()=>{PF.on=!PF.on;let e=$('perf');if(!e){e=document.createElement('div');e.id='perf';e.style.cssText='position:fixed;left:50%;top:38%;transform:translateX(-50%);background:#000c;color:#fff;font:600 15px/1.5 Barlow,sans-serif;padding:8px 12px;border-radius:8px;z-index:9;pointer-events:none;white-space:pre';document.body.append(e)}e.hidden=!PF.on;e.textContent='Measuring...';PF.n=PF.t=PF.js=PF.worst=0});
-function perf(real,js){PF.n++;PF.t+=real;PF.js+=js;PF.worst=Math.max(PF.worst,real);if(PF.t<2)return;if(PF.on){const c=$('gl'),i=G.info||{};$('perf').textContent=`v3.0  ${Math.round(PF.n/PF.t)} pictures a second\nLongest gap ${Math.round(PF.worst*1000)} ms\nScript ${(PF.js/PF.n).toFixed(1)} ms, test ${G.cal?G.cal.toFixed(1):'-'} ms\n${c.width} x ${c.height}, step ${lv}, detail ${lite}\n${i.calls||0} draws, ${Math.round((i.tris||0)/1000)}k shapes`}PF.n=PF.t=PF.js=PF.worst=0}
+function perf(real,js){PF.n++;PF.t+=real;PF.js+=js;PF.worst=Math.max(PF.worst,real);if(PF.t<2)return;if(PF.on){const c=$('gl'),i=G.info||{};$('perf').textContent=`v3.1  ${Math.round(PF.n/PF.t)} pictures a second\nLongest gap ${Math.round(PF.worst*1000)} ms\nScript ${(PF.js/PF.n).toFixed(1)} ms, test ${G.cal?G.cal.toFixed(1):'-'} ms\n${c.width} x ${c.height}, step ${lv}, detail ${lite}\n${i.calls||0} draws, ${Math.round((i.tris||0)/1000)}k shapes`}PF.n=PF.t=PF.js=PF.worst=0}
 // writing the same words again would still make the browser lay the page out again
 const tx=new Proxy({},{set(o,k,v){const e=$(k);v=String(v);if(e.textContent!==v)e.textContent=v;return true}});
 function hud(dt){if((cT-=dt)<0){cT=.5;cityLine()}const c=localClock(simNow());hT-=dt;if(hT>0)return;hT=.1;const hh=String(c.h).padStart(2,'0')+':'+String(c.m).padStart(2,'0');
@@ -310,6 +332,6 @@ function step(dt){G.time+=dt;const ms=simNow();tr.riding=G.mode!=="map"&&G.focus
   lightT-=dt;if(lightT<0){lightT=lightNext?4:1;if(lightNext)lightNext();else{setLight();if(!lightNext)lightT=4}}
   if(G.mode==='map'&&G.sel&&!calmly&&!window.TEST)nearby();if(G.mode==='map'||G.dry)return;assign();for(const a of pool)if(a.t)place(a.t,dt);camera(dt);lighting(dt);scenery(ms);placed=true;
   signalsFx();animateWater(G.time);rainFx(dt);sound(dt)}
-function loop(){requestAnimationFrame(loop);const n=performance.now();if(G.half&&G.mode!=='map'&&n-last<25)return;const real=Math.min(3,(n-last)/1000);let dt=Math.min(.1,real);last=n;if(window.TEST)return;step(Math.max(.001,dt));if(G.mode==='map'){const v=map.v,k=[v.x,v.z,v.k,map.dirty,map.hover?.c,map.sel?.c,G.sel?.train,innerWidth,innerHeight].join();if(k!==mapK||n-mapT>100){mapK=k;mapT=n;map.draw(tr.trains.values(),tr.trains.get(G.sel?.train))}}else if(G.hold&&G.warm==null){}else{G.info=post.render(scene,cam,ex,G.time);if(G.warm!=null)G.warm++;if(!G.hold)pace(real)}hud(dt);if(G.mode!=='map'&&!G.hold)perf(real,performance.now()-n)}
-Object.assign(window,{setModeT:setMode,sun:()=>sun,simStep:step,simDraw:()=>{hT=0;mT=0;bT=0;hud(.1);if(G.mode==='map')map.draw(tr.trains.values(),tr.trains.get(G.sel?.train));else G.info=post.render(scene,cam,ex,G.time)},enter,drive,stand,setView,select,action,setLight,setQ:setQuality,NET,takeOver,doors,PROFILE,PLAT,pool});for(const[k,f]of[['cam',()=>cam],['scene',()=>scene],['renderer',()=>renderer],['POST',()=>post]])Object.defineProperty(window,k,{get:f});
+function loop(T){if(G.gone)return;requestAnimationFrame(loop);const t0=performance.now(),n=even(T??t0);if(G.half&&G.mode!=='map'&&n-last<33.4-beatMs()/2)return;const real=Math.min(3,(n-last)/1000);let dt=Math.min(.1,real);last=n;if(window.TEST)return;if(renderer)refit();begin(n,t0);step(Math.max(.001,dt));if(G.mode==='map'){const v=map.v,k=[v.x,v.z,v.k,map.dirty,map.hover?.c,map.sel?.c,G.sel?.train,innerWidth,innerHeight].join();if(k!==mapK||n-mapT>100){mapK=k;mapT=n;map.draw(tr.trains.values(),tr.trains.get(G.sel?.train))}}else if(G.hold&&G.warm==null){}else{G.info=post.render(scene,cam,ex,G.time);if(G.warm!=null)G.warm++;if(!G.hold)pace(real)}hud(dt);end();if(G.mode!=='map'&&!G.hold)perf(real,performance.now()-t0)}
+Object.assign(window,{setModeT:setMode,sun:()=>sun,simStep:step,simDraw:()=>{refit();hT=0;mT=0;bT=0;hud(.1);if(G.mode==='map')map.draw(tr.trains.values(),tr.trains.get(G.sel?.train));else G.info=post.render(scene,cam,ex,G.time)},enter,drive,stand,setView,select,action,setLight,setQ:setQuality,NET,takeOver,doors,PROFILE,PLAT,pool});for(const[k,f]of[['cam',()=>cam],['scene',()=>scene],['renderer',()=>renderer],['POST',()=>post]])Object.defineProperty(window,k,{get:f});
 boot().catch(e=>{console.error(e);$('pl').textContent='Could not start: '+e.message});

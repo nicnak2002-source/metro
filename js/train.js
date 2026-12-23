@@ -2,8 +2,8 @@
 // this file unpacks it, owns the materials and moves the cars, doors, wheels, pantograph and driver's handle.
 // Local frame per car: +x right, +y up from rail head, -z towards the front of the car.
 import * as THREE from 'three';
-import {slim,lite,light,etc,etcClone} from './lite.js';
-import {canvas,ctex} from './geo.js';
+import {slim,lite,light,etc,etcClone,whole,free} from './lite.js';
+import {canvas,ctex,stex} from './geo.js';
 import {pbr,glow,register,U,texture} from './materials.js';
 import {buildPeople,peoplePair,alignGrips} from './people.js';import {lampLit} from './stations_kit.js';
 import {refine,attach,attachMany,seen,VIEW} from './cells.js';
@@ -11,8 +11,7 @@ export const CARS=[12.7,11.5,11.5,11.5,12.7],LEN=59.9,FLOOR=.96,DOOR_W=1.4,SEAT_
 export const mat={};
 // ---- packed meshes: 16-bit positions, octahedral normals and baked colour planes, all delta coded and gzipped ----
 const PACK=await(async()=>{
-  const r=await fetch(new URL(light?'../data/train_lite.bin':'../data/train.bin',import.meta.url));if(!r.ok)throw new Error('train.bin '+r.status);
-  const b=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),n=new Uint32Array(b,0,1)[0];
+  const b=(await whole(new URL(light?'../data/train_lite.bin':'../data/train.bin',import.meta.url))).buffer,n=new Uint32Array(b,0,1)[0];
   return{h:JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n))),b,o:4+n}})();
 function geom(g){
   const{b,o}=PACK,n=g.n,q=new Uint16Array(b,o+g.p,n*3),P=new Float32Array(n*3);
@@ -26,7 +25,7 @@ function geom(g){
   G.setIndex(new THREE.BufferAttribute(I,1));return slim(G)}
 const memo={};const part=name=>{if(!memo[name]){memo[name]=Object.entries(PACK.h.g[name].m).map(([m,g])=>[m,geom(g)]);}return memo[name]};
 // the packed file can go once the first train has been put together
-export const unpacked=()=>{PACK.b=null};
+export const unpacked=()=>{free(PACK.b);PACK.b=null};
 // simpler versions of the larger parts: how finely each is divided so that only what is in the picture is drawn
 const CUT={iu:{max:2500,min:.4},paint:{max:3500,min:1},xu:{max:3500,min:1}},BIG=900,many=g=>{if(g.index.count>BIG||g.userData.wait){refine(g,{max:1e9,errs:[0,.0015,.003,.006,.012,.025,.05,.1]});return true}return false};
 // ---- shading: albedo, roughness and metalness per vertex, baked lamp light (r) and sky openness (g) ----
@@ -104,7 +103,7 @@ function initMats(){
   mat.moq=shade(std({map:tex('train_moq_c.webp',true),normalMap:tex('train_moq_n.webp'),metalness:0}),'int');mat.moq.normalScale.set(.7,.7);
   mat.sign=shade(std({map:tex('train_signs.webp',true),roughness:.9}),'int');
   const ad=canvas(1024,1536,g=>{const A=[['#0b4f6c','#fff','Coast & back','Whitley Bay in 35 minutes'],['#ffc700','#14161a','Pop card','Tap in. Tap out. Pay less.'],['#7a1f3d','#fff','Mind the step','It moves out to meet the platform'],['#1f5b3a','#fff','Quiet, please','Keep the noise down'],['#e8e3d6','#17303f','Night class','Learn something new this winter'],['#23303f','#ffc700','Lost something?','Ask at any staffed station']];A.forEach(([c,k,a,b],i)=>{const y=(5-i)*256;g.fillStyle=c;g.fillRect(0,y,1024,256);g.globalAlpha=.14;g.fillStyle=k;for(let j=0;j<3;j++){g.beginPath();g.arc(880-j*40,y+128+j*30,150-j*38,0,7);g.fill()}g.globalAlpha=1;g.font='700 104px Rokkitt, serif';g.fillText(a,48,y+122);g.font='500 46px Barlow, sans-serif';g.fillText(b,52,y+196)})});
-  mat.ads=shade(std({map:ctex(ad),metalness:0}),'int');
+  mat.ads=shade(std({map:stex(ad),metalness:0}),'int');
 }
 // ---- live displays ----
 function displays(){

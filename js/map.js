@@ -13,6 +13,8 @@ export class MetroMap{
   // brings a place into the middle of what the panels leave free
   focus(x,z){const w=this.cv.clientWidth,h=this.cv.clientHeight,[a,b,c,d]=this.room?.(true)||[0,0,w,h],k=this.v.k;this.v.x=x-((a+c)/2-w/2)/k;this.v.z=z-((b+d)/2-h/2)/k;this.dirty=true}
   resize(){const d=Math.min(2,devicePixelRatio||1),w=this.cv.clientWidth,h=this.cv.clientHeight;if(!w)return false;if(this.cv.width!==Math.round(w*d)||this.cv.height!==Math.round(h*d)){this.cv.width=Math.round(w*d);this.cv.height=Math.round(h*d);this.dirty=true}this.d=d;return true}
+  // out of sight: its two canvases take 10 MB on a phone and 45 on a tablet
+  rest(){this.cv.width=this.cv.height=this.base.width=this.base.height=0;this.bv=null;this.dirty=true}
   toS(x,z){const v=this.v;return[(x-v.x)*v.k+this.cv.clientWidth/2,(z-v.z)*v.k+this.cv.clientHeight/2]}
   toW(a,b){const v=this.v;return[(a-this.cv.clientWidth/2)/v.k+v.x,(b-this.cv.clientHeight/2)/v.k+v.z]}
   paintBase(){const b=this.base,m=this.mini?1.6:1.35;b.width=this.cv.width*m;b.height=this.cv.height*m;const g=b.getContext('2d'),v=this.v,k=v.k*this.d;this.bv={x:v.x,z:v.z,k:v.k,m};g.fillStyle='#f1eee6';g.fillRect(0,0,b.width,b.height);g.setTransform(k,0,0,k,b.width/2-v.x*k,b.height/2-v.z*k);

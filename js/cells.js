@@ -1,7 +1,7 @@
 // Draws large models in cells: only cells inside the picture, each in the simplest version that looks the same from where the
 // camera stands (its error stays under a pixel). The versions come from cells_core.js, worked out in the background.
 import * as THREE from 'three';
-import {lite,slim} from './lite.js';
+import {lite,slim,free,own} from './lite.js';
 // px: width of one pixel at one metre; k: how much of a pixel a surface may be off; pl: edges of the picture
 export const VIEW={px:.0008,k:lite?.7:.55,x:0,y:0,z:0,pl:new Float64Array(24),on:false,n:0};
 const PV=new THREE.Matrix4();
@@ -23,10 +23,10 @@ const WEIGHT={normal:.5,color:.5,tc:.5,tb:.5,uv:.4},span=a=>a instanceof Int16Ar
 export function refine(g,opt={}){const u=g.userData;if(u.wait)return u.wait;const sh=u.sh,ix=g.index.array,A=[];for(const k in WEIGHT){const t=g.attributes[k];if(t)A.push({a:t.array,s:t.itemSize,n:k==='normal'?3:t.itemSize,k:t.normalized?span(t.array):1,w:WEIGHT[k]})}
   const tail=sh?ix.slice(sh[0],sh[0]+sh[1]):null,n=sh?sh[0]:ix.length;if(!g.boundingSphere)g.computeBoundingSphere();
   // lists that belong to this shape alone travel to the worker and back instead of being copied
-  const at=g.attributes,ks=Object.keys(WEIGHT).filter(k=>at[k]),back=j=>{at.position.array=j.P;ks.forEach((k,i)=>{at[k].array=j.A[i].a});g.index.array=j.I};
-  return u.wait=work({P:at.position.array,A,I:sh?ix.slice(0,n):ix,back},opt).catch(e=>{console.warn('cells',e.message);const s=g.boundingSphere,c=s.center;return{I:sh?ix.slice(0,n):ix,ball:new Float32Array([c.x,c.y,c.z,s.radius]),R:new Uint32Array([0,n]),E:new Float32Array(1),n:1}}).then(o=>{
-    let I=o.I;if(tail){const X=new I.constructor(I.length+tail.length);X.set(I);X.set(tail,I.length);u.sh=[I.length,tail.length];I=X}
-    g.setIndex(new THREE.BufferAttribute(I,1));slim(g);g.setDrawRange(o.R[0],o.R[1]);u.ch={n:o.n,B:o.ball,R:o.R,E:o.E,L:o.E.length,big:I instanceof Uint32Array};u.kin?.forEach(m=>{m.visible=true});u.kin=null})}
+  const at=g.attributes,ks=Object.keys(WEIGHT).filter(k=>at[k]),back=j=>{own(at.position.array=j.P);ks.forEach((k,i)=>own(at[k].array=j.A[i].a));g.index.array=j.I};
+  return u.wait=work({P:at.position.array,A,I:sh?ix.slice(0,n):ix,back},opt).catch(e=>{console.warn('cells',e.message);const s=g.boundingSphere,c=s.center,J=g.index.array;return{I:sh?J.slice(0,n):J,ball:new Float32Array([c.x,c.y,c.z,s.radius]),R:new Uint32Array([0,n]),E:new Float32Array(1),n:1}}).then(o=>{
+    let I=o.I;if(tail){const X=new I.constructor(I.length+tail.length);X.set(I);X.set(tail,I.length);u.sh=[I.length,tail.length];if(I!==g.index.array)free(I);I=X}
+    const was=g.index.array;g.setIndex(new THREE.BufferAttribute(I,1));if(was&&was.buffer!==I.buffer)free(was);slim(g);g.setDrawRange(o.R[0],o.R[1]);u.ch={n:o.n,B:o.ball,R:o.R,E:o.E,L:o.E.length,big:I instanceof Uint32Array};u.kin?.forEach(m=>{m.visible=true});u.kin=null})}
 // ---- choosing what to draw ----
 const MX=4096,ST=new Int32Array(MX),CT=new Int32Array(MX),OF=new Int32Array(MX),BI=new Int32Array(MX),BS=new Int32Array(MX),BL=new Uint8Array(MX);let NR=0,MD=null;
 // Neighbouring cells in the same version go out as one piece, but only in blocks of 2, 4, 8... cells that begin at a multiple of their size. The graphics

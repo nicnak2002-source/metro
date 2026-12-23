@@ -1,6 +1,6 @@
 // Permanent way: rails, sleepers, ballast, tunnels, overhead line, bridges, fences. Built in ~100 m pieces and streamed.
 import * as THREE from 'three';
-import {disposeGroup,canvas,ctex} from './geo.js';
+import {disposeGroup,canvas,stex} from './geo.js';
 import {mats} from './materials.js';
 import {NET} from './net.js';
 import {lite,tinted} from './lite.js';
@@ -29,7 +29,7 @@ export function initTrack(){
     for(let a=0;a<c.length-1;a+=PIECE){const b=Math.min(c.length-1,a+PIECE);let x=0,z=0;for(let i=a;i<=b;i++){x+=P[c[i]][0];z+=P[c[i]][2]}const n=b-a+1;pieces.push({id:pieces.length,ci,c,a,b,x:x/n,z:z/n,metro:c.slice(a,b+1).some(i=>P[i][3]&4),lr:P[c[a]][3]&8,g:null})}});
   // distant palisade: mip-safe coverage, faded out where the modelled panels take over
   const fc=canvas(256,256,g=>{g.clearRect(0,0,256,256);g.fillStyle='#8a938f';for(let i=0;i<8;i++){g.fillRect(i*32+8,12,14,244);g.beginPath();g.moveTo(i*32+8,13);g.lineTo(i*32+10,3);g.lineTo(i*32+13,13);g.lineTo(i*32+15,5);g.lineTo(i*32+17,13);g.lineTo(i*32+20,3);g.lineTo(i*32+22,13);g.fill();g.fillStyle='#69716e';g.fillRect(i*32+14,12,2,244);g.fillStyle='#8a938f'}g.fillStyle='#7d8683';g.fillRect(0,48,256,8);g.fillRect(0,196,256,8);g.fillStyle='#4b504e';g.fillRect(0,56,256,3);g.fillRect(0,204,256,3)});
-  fenceMat=grime(new THREE.MeshStandardMaterial({map:ctex(fc,{wrapS:THREE.RepeatWrapping}),transparent:true,depthWrite:false,side:THREE.DoubleSide,roughness:.7,metalness:.15,color:'#7e8b91'}),{d:.12,s:.1,f:0,near:0,t:[.075,.082,.085]});fenceMat.userData.noCast=true;register(fenceMat,'ext');
+  fenceMat=grime(new THREE.MeshStandardMaterial({map:stex(fc,{wrapS:THREE.RepeatWrapping}),transparent:true,depthWrite:false,side:THREE.DoubleSide,roughness:.7,metalness:.15,color:'#7e8b91'}),{d:.12,s:.1,f:0,near:0,t:[.075,.082,.085]});fenceMat.userData.noCast=true;register(fenceMat,'ext');
   const pc=fenceMat.onBeforeCompile;fenceMat.onBeforeCompile=(s,r)=>{pc(s,r);s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>\n{float fd=distance(vGw.xz,cameraPosition.xz);if(fd<${(PALI-3).toFixed(1)}*fK)discard;}
 {float fa=diffuseColor.a+fwidth(diffuseColor.a);if(fa<.003){gl_FragColor=vec4(0.);return;}}`).replace('void main()','uniform float fK;\nvoid main()');s.uniforms.fK=fK};fenceMat.customProgramCacheKey=()=>'palifar2';
   // conductors never get thinner than about two thirds of a pixel, so they do not crawl
@@ -154,4 +154,4 @@ let plats=[];export const setPlatforms=l=>plats=l;const nearPlatform=(x,z)=>plat
 let job=null;// the piece being built, a few milliseconds of work per frame
 export function updateTrack(scene,x,z,r,ground,budget=2,ms=1e9){gnd=ground;let n=0;fK.value=[1,1,1][tier()];
   const cand=[];for(const p of pieces){const d=Math.hypot(p.x-x,p.z-z);if(d<r&&!p.g)cand.push([d,p]);else if(d>r*1.25&&p.g){scene.remove(p.g);disposeGroup(p.g);p.g=null;p.sl=p.sq=null;p.pl?.forEach(k=>pools[k].del(p.id))}if(p.g&&p.sl){const n=d<130;for(const s of p.sl)s.visible=!n&&d<300;for(const s of p.sq)s.visible=n}}
-  cand.sort((a,b)=>a[0]-b[0]);const todo=cand.map(c=>c[1]).filter(p=>p!==job?.p),end=performance.now()+ms;while(n<budget){const p=job?.p||todo.shift();if(!p)break;job??={p,it:buildPiece(p,ground)};const o=spend(job.it,end-performance.now());if(!o)break;job=null;n++;p.g=o[0];scene.add(p.g);p.g.updateMatrixWorld(true);p.g.updateMatrixWorld=()=>{};if(performance.now()>=end)break}updatePools(scene,x,z);return todo.length+(job?1:0)}
+  cand.sort((a,b)=>a[0]-b[0]);const todo=cand.map(c=>c[1]).filter(p=>p!==job?.p),end=performance.now()+ms;while(n<budget){const p=job?.p||todo.shift();if(!p)break;job??={p,it:buildPiece(p,ground)};const o=spend(job.it,end-performance.now());if(!o)break;job=null;n++;p.g=o[0];scene.add(p.g);p.g.updateMatrixWorld(true);p.g.updateMatrixWorld=()=>{};if(performance.now()>=end)break}return todo.length+(job?1:0)+updatePools(scene,x,z,ms<1e3)}
