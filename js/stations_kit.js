@@ -14,13 +14,15 @@ const mine=[];const keep=(m,sp)=>{mine.push([m,sp]);const r=ref(sp);if(r&&!m.env
 const ref=sp=>{const M=MT.mats();return sp==='stn'?M.conT:M.concrete};
 export const pbr=(t,s,o={},sp='ext')=>keep(MT.pbr(t,s,o,sp),sp),plain=(c,r,k,o={},sp='ext')=>keep(MT.plain(c,r,k,o,sp),sp),glass=(c,o={},sp='ext')=>keep(MT.glass(c,o,sp),sp),register=(m,sp)=>keep(MT.register(m,sp),sp);
 let envK='';export function syncEnv(){for(const[m,sp]of mine){const r=ref(sp);if(m.envMap!==r.envMap){m.envMap=r.envMap;m.envMapIntensity=r.envMapIntensity*(m.userData.envK??1)}}}
+export const kept=()=>mine.map(q=>q[0]);
 export const forget=m=>{const i=mine.findIndex(q=>q[0]===m);if(i>=0)mine.splice(i,1)};
 export const tier=()=>globalThis.G?.tier??2;
 export const rng=s=>{s=(Math.abs(Math.floor(s))%2147483646)+1;return()=>(s=(s*16807)%2147483647)/2147483647};
 const smooth=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};export{smooth};
 // ---- lamp light: the ten nearest platform lamps, summed in the shader (off by day) ----
 const NL=10;export const LAMP={p:{value:Array.from({length:NL},()=>new THREE.Vector4())},c:{value:Array.from({length:NL},()=>new THREE.Vector3())},n:{value:0},k:0,list:new Map()};
-export function lampLit(m){if(m.userData.lampLit)return m;m.userData.lampLit=1;const prev=m.onBeforeCompile,key=m.customProgramCacheKey?.bind(m);m.onBeforeCompile=(sh,r)=>{prev?.call(m,sh,r);sh.uniforms.lpP=LAMP.p;sh.uniforms.lpC=LAMP.c;sh.uniforms.lpN=LAMP.n;
+// off: the same shader, but never lit by them (people inside a train or below ground)
+export function lampLit(m,off){if(m.userData.lampLit)return m;m.userData.lampLit=1;const prev=m.onBeforeCompile,key=m.customProgramCacheKey?.bind(m);m.onBeforeCompile=(sh,r)=>{prev?.call(m,sh,r);sh.uniforms.lpP=LAMP.p;sh.uniforms.lpC=LAMP.c;sh.uniforms.lpN=off?{value:0}:LAMP.n;
     sh.vertexShader='varying vec3 vLw;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n{vec4 q_=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq_=instanceMatrix*q_;\n#endif\n#ifdef USE_BATCHING\nq_=batchingMatrix*q_;\n#endif\nvLw=(modelMatrix*q_).xyz;}');
     sh.fragmentShader='varying vec3 vLw;uniform vec4 lpP[10];uniform vec3 lpC[10];uniform int lpN;\n'+sh.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
     if(lpN>0){vec3 wn=inverseTransformDirection(normal,viewMatrix),wv=normalize(cameraPosition-vLw),ls=vec3(0.),lg=vec3(0.);for(int i=0;i<10;i++){if(i>=lpN)break;vec3 l=lpP[i].xyz-vLw;float d2=dot(l,l);if(d2>400.)continue;ls+=lpC[i]*.012*max(0.,.25-wn.y)*smoothstep(36.,0.,dot(l.xz,l.xz));l/=sqrt(d2);float a=smoothstep(400.,90.,d2)/(d2+.6)*smoothstep(-.05,.45,l.y);vec3 c=lpC[i]*a;ls+=c*max(0.,dot(wn,l)*.9+.1);vec3 hh_=normalize(l+wv);float sp=pow(max(0.,dot(wn,hh_)),mix(90.,6.,roughnessFactor));lg+=c*sp*(1.-roughnessFactor)*max(0.,dot(wn,l));}
@@ -32,16 +34,17 @@ export function updateLamps(x,z,k,dirtyList){if(k<.01){LAMP.n.value=0;lk=k;retur
 // ---- weathering: world-anchored blotches, rain streaks and scuffs, so no large surface is ever one flat tone ----
 // d dirt, s streaks (vertical faces), f scuffs, t dirt tint, up dust on upward faces
 export function grime(m,{d=.35,s=.3,f=.12,t=[.17,.14,.105],up=.15,sc=.11,near=0}={}){const prev=m.onBeforeCompile,key=m.customProgramCacheKey?.bind(m),gt=texture('stations_grime.jpg');
-  m.onBeforeCompile=(sh,r)=>{prev?.call(m,sh,r);sh.uniforms.gT={value:gt};
+  const gA={value:new THREE.Vector4(d,s*1.5,f,up)},gB={value:new THREE.Vector4(...t,sc)}; // (one shader for all of them: fewer to make and to keep)
+  m.onBeforeCompile=(sh,r)=>{prev?.call(m,sh,r);sh.uniforms.gT={value:gt};sh.uniforms.gA=gA;sh.uniforms.gB=gB;
     sh.vertexShader='varying vec3 vGw,vGn;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n{vec4 q_=vec4(transformed,1.);vec3 n_=objectNormal;\n#ifdef USE_INSTANCING\nq_=instanceMatrix*q_;n_=mat3(instanceMatrix)*n_;\n#endif\nvGw=(modelMatrix*q_).xyz;vGn=mat3(modelMatrix)*n_;}');
-    sh.fragmentShader='varying vec3 vGw,vGn;uniform sampler2D gT;\n'+sh.fragmentShader.replace('#include <color_fragment>','\n#ifdef USE_COLOR\ndiffuseColor.rgb*=clamp(vColor.rgb,vec3(0.),vec3(1.4));\n#endif\n').replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+    sh.fragmentShader='varying vec3 vGw,vGn;uniform sampler2D gT;uniform vec4 gA,gB;\n'+sh.fragmentShader.replace('#include <color_fragment>','\n#ifdef USE_COLOR\ndiffuseColor.rgb*=clamp(vColor.rgb,vec3(0.),vec3(1.4));\n#endif\n').replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       ${near?`if(distance(vGw,cameraPosition)<${near.toFixed(1)})discard;`:''}
       {vec3 gn=abs(normalize(vGn));vec2 gu=gn.y>.72?vGw.xz:vec2(gn.x>gn.z?vGw.z:vGw.x,vGw.y);float gv=1.-smoothstep(.5,.8,gn.y);
-      vec3 g1=texture2D(gT,gu*${sc.toFixed(3)}).rgb,g2=texture2D(gT,gu*${(sc*4.3).toFixed(3)}+.37).rgb;float st=texture2D(gT,vec2(gu.x*${(sc*1.7).toFixed(3)},gu.y*${(sc*.8).toFixed(3)})).g;
-      float gd=clamp(smoothstep(.35,.85,g1.r*.65+g2.r*.45)*${d.toFixed(2)}+st*gv*${s.toFixed(2)}*1.5+max(0.,normalize(vGn).y)*${up.toFixed(2)}*g2.r,0.,.92);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${t.map(v=>v.toFixed(3)).join(',')})*(.6+.8*dot(diffuseColor.rgb,vec3(.33))),gd);diffuseColor.rgb*=.93+.14*g2.r;
-      float sf=smoothstep(.45,.95,g2.b)*${f.toFixed(2)};diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.25+.015,sf);roughnessFactor=clamp(roughnessFactor+gd*.45+(g2.r-.5)*.16+sf*.3,.03,1.);}`)};
-  const kk='|gr'+[d,s,f,up,sc,near,...t].join();m.customProgramCacheKey=()=>(key?key():'')+kk;return lampLit(m)}
+      vec3 g1=texture2D(gT,gu*gB.w).rgb,g2=texture2D(gT,gu*(gB.w*4.3)+.37).rgb;float st=0.;if(gA.y>0.)st=texture2D(gT,gu*vec2(1.7,.8)*gB.w).g;
+      float gd=clamp(smoothstep(.35,.85,g1.r*.65+g2.r*.45)*gA.x+st*gv*gA.y+max(0.,normalize(vGn).y)*gA.w*g2.r,0.,.92);
+      diffuseColor.rgb=mix(diffuseColor.rgb,gB.xyz*(.6+.8*dot(diffuseColor.rgb,vec3(.33))),gd);diffuseColor.rgb*=.93+.14*g2.r;
+      float sf=smoothstep(.45,.95,g2.b)*gA.z;diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.25+.015,sf);roughnessFactor=clamp(roughnessFactor+gd*.45+(g2.r-.5)*.16+sf*.3,.03,1.);}`)};
+  const kk='|gr'+near;m.customProgramCacheKey=()=>(key?key():'')+kk;return lampLit(m)}
 // thin strips seen edge-on extrapolate vertex colours at MSAA edges: clamp them or they sparkle
 export function safe(m){const prev=m.onBeforeCompile,key=m.customProgramCacheKey?.bind(m);m.onBeforeCompile=(sh,r)=>{prev?.call(m,sh,r);sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb*=clamp(vColor.rgb,vec3(0.),vec3(1.3));')};const k=key?key():'';m.customProgramCacheKey=()=>k+'|safe';return m}
 // weathered copy of a shared material, leaving the original alone

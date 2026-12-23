@@ -1,24 +1,29 @@
 // Real solar position for Newcastle, physically based sky with volumetric clouds, and image-based lighting for every space.
 import * as THREE from 'three';
-import {glow} from './materials.js';
 import {Atmosphere} from './gfx_atmo.js';
-import {HOOKS} from './gfx_shared.js';
+import {HOOKS,ORD} from './gfx_shared.js';
 import {sunShadows} from './gfx_sun.js';
 export const LAT=54.974,LON=-1.613;let lastMs=Date.now();
 export function sunAt(ms){lastMs=ms;const r=Math.PI/180,d=ms/864e5+2440587.5-2451545,g=(357.529+.98560028*d)*r,q=280.459+.98564736*d,L=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*r,e=(23.439-.00000036*d)*r,ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L)),dec=Math.asin(Math.sin(e)*Math.sin(L)),gmst=(18.697374558+24.06570982441908*d)%24,H=(gmst*15+LON)*r-ra,la=LAT*r;
   const el=Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(H)),az=Math.atan2(-Math.sin(H),Math.tan(dec)*Math.cos(la)-Math.sin(la)*Math.cos(H));return{el,az,dir:new THREE.Vector3(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el))}}
 // deterministic noise for the light rigs
 const rnd=s=>()=>(s=(s*16807)%2147483647)/2147483647;
+// the twelve triangles of a block whose corners are numbered x + 2y + 4z
+const BOX=[5,1,3,5,3,7,0,4,6,0,6,2,6,7,3,6,3,2,0,1,5,0,5,4,4,5,7,4,7,6,1,0,2,1,2,3];
 export class SkyDome{
   constructor(renderer){this.r=renderer;this.u={sun:{value:new THREE.Vector3(0,1,0)},cov:{value:.45},time:{value:0},gain:{value:1},hz:{value:.7}};const A=this.atm=new Atmosphere(renderer,this.u);
     const m=new THREE.ShaderMaterial({uniforms:A.s,vertexShader:'varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.);gl_Position=p.xyww;}',fragmentShader:A.dome,side:THREE.BackSide,depthWrite:false,depthTest:true});
-    this.mesh=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),m);this.mesh.frustumCulled=false;this.mesh.renderOrder=-10;this.scene=new THREE.Scene();this.clone=new THREE.Mesh(this.mesh.geometry,m);this.clone.frustumCulled=false;this.scene.add(this.clone);this.pm=new THREE.PMREMGenerator(renderer);this.R=renderer;this.rts={};HOOKS.push((cam,t,scene)=>scene&&sunShadows(scene,cam,this))}
+    this.mesh=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),m);this.mesh.frustumCulled=false;this.mesh.renderOrder=ORD.sky;this.scene=new THREE.Scene();this.clone=new THREE.Mesh(this.mesh.geometry,m);this.clone.frustumCulled=false;this.scene.add(this.clone);this.pm=new THREE.PMREMGenerator(renderer);this.R=renderer;this.rts={};HOOKS.push((cam,t,scene)=>scene&&sunShadows(scene,cam,this))}
   // direct sunlight that matches the sky: {color, k} for the DirectionalLight
   get light(){const c=this.u.cov.value,o=c>.97?.0:c>.8?.03:c>.3?.86:1;return{color:this.atm.sunCol,k:this.atm.sunE*o}}
   // a finished light map no longer needs its depth buffer
   flat(t){const R=this.R,p=R.properties.get(t),d=p.__webglDepthbuffer;if(d&&!Array.isArray(d)){const g=R.getContext(),o=R.getRenderTarget();R.setRenderTarget(t);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,null);R.setRenderTarget(o);g.deleteRenderbuffer(d);p.__webglDepthbuffer=undefined}return t}
   env(){this.atm.light(lastMs);this.atm.s.env.value=1;const o=this.rts.sky;this.rts.sky=this.flat(this.pm.fromScene(this.scene,0,.1,10));this.atm.s.env.value=0;o?.dispose();return this.rts.sky.texture}
-  rig(name,blur,near,far,fn){const s=new THREE.Scene(),o=this.rts[name];const bx=(w,h,d,x,y,z,c,k=1)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),glow(c,k));m.position.set(x,y,z);s.add(m);return m};fn(s,bx);this.rts[name]=this.flat(this.pm.fromScene(s,blur,near,far));o?.dispose();s.traverse(q=>{if(q.isMesh){q.geometry.dispose();q.material.dispose()}});return this.rts[name].texture}
+  // all the blocks of a light rig are one shape, drawn with two materials that stay: nothing has to be compiled when the light changes during a ride
+  rig(name,blur,near,far,fn){const s=new THREE.Scene(),o=this.rts[name],P=[],C=[],I=[],k0=new THREE.Color(),back=this.mB??=new THREE.MeshBasicMaterial({side:THREE.BackSide}),front=this.mF??=new THREE.MeshBasicMaterial({vertexColors:true});
+    const bx=(w,h,d,x,y,z,c,k=1)=>{const n=P.length/3;k0.set(c).multiplyScalar(k);for(let i=0;i<8;i++){P.push(x+(i&1?w:-w)/2,y+(i&2?h:-h)/2,z+(i&4?d:-d)/2);C.push(k0.r,k0.g,k0.b)}for(const i of BOX)I.push(n+i);return{}};fn(s,bx);
+    for(const q of s.children){back.color.copy(q.material.color);q.material=back}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));g.setIndex(I);s.add(new THREE.Mesh(g,front));
+    this.rts[name]=this.flat(this.pm.fromScene(s,blur,near,far));o?.dispose();for(const q of s.children)q.geometry.dispose();return this.rts[name].texture}
   // saloon: two LED strips in a pale ceiling, window band with sky above and ground below, dark seats, speckled floor
   cabin(day,col,name='int'){const R=rnd(77);return this.rig(name,.012,.05,60,(s,bx)=>{const wall=.20+day*.16,L=15,Q=.8-.43*day,b0=bx;bx=(w,h,d,x,y,z,c,k=1)=>b0(w,h,d,x,y,z,c,k*Q);
     const room=new THREE.Mesh(new THREE.BoxGeometry(2.66,2.3,L*2),new THREE.MeshBasicMaterial({color:new THREE.Color('#8d8f90').multiplyScalar(wall*2.5*Q),side:THREE.BackSide}));s.add(room);

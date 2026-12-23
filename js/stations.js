@@ -5,12 +5,12 @@ import {mats} from './materials.js';
 import {NET} from './net.js';
 import {pool,ground} from './world.js';
 import {bore,tunShell,tunProf,headwall,nearAt,boxed} from './track.js';
-import {buildPeople,peopleMaterial} from './people.js';
+import {buildPeople,peoplePair} from './people.js';
 import {lite} from './lite.js';
-import {B2,Pool,skins,glow,plain,pbr,register,syncEnv,forget,lampLit,setLamps,updateLamps,LAMP,C,fil,grime,dirty,rng,tier,CUTS,spend} from './stations_kit.js';
+import {B2,Pool,skins,glow,plain,pbr,register,syncEnv,forget,lampLit,setLamps,updateLamps,LAMP,kept,C,fil,grime,dirty,rng,tier,CUTS,spend} from './stations_kit.js';
 import {attach} from './cells.js';
 import {INFO} from './stations_info.js';
-import {T,brickM,CAL,col,lampM,woodM,adverts,bay,slateRoof,rfBay,awnBay,shelter,shelterM,signT,railT,stair,bridge} from './stations_parts.js';
+import {T,brickM,CAL,col,lampM,woodM,adverts,partMats,bay,slateRoof,rfBay,awnBay,shelter,shelterM,signT,railT,stair,bridge} from './stations_parts.js';
 export const PLAT={}; // key c+dir -> info
 const H=.93,EDGE=1.47;let pBl,pBlU;
 const inf=c=>INFO[c]||INFO.SMR;
@@ -40,7 +40,7 @@ let G1=null;function common(){return G1??={way:glow('#ffffff',1),
   slat:grime(plain('#ffffff',.36,.55,{},'stn'),{d:.25,s:0,f:.1}),void:plain('#050506',.95,0,{},'stn'),
   slab:dirty(mats().slabs,{d:.34,s:0,f:.08,up:.08,sc:.09}),block:grime(pbr('slabs',1.2,{ground:true,color:'#b9a48f',ns:.9},'ext'),{d:.34,s:0,f:.08,up:.08,sc:.09}),brick:brickM(),tac:dirty(mats().tactile,{d:.3,s:0,f:.12,up:.1,sc:.09}),tacU:dirty(mats().tactileU,{d:.3,s:0,f:.12,up:.1,sc:.09},'stn'),
   floorU:mirrorFloor(),en:grime(pbr('enamel',2,{ns:.22},'stn'),{d:.10,s:.10,f:.10}),
-  pm:{ext:lampLit(register(peopleMaterial(),'ext')),stn:register(peopleMaterial(),'stn')}}}
+  pm:{ext:peoplePair(m=>lampLit(register(m,'ext'))),stn:peoplePair(m=>lampLit(register(m,'stn'),true))}}}
 // polished terrazzo: a faint, angle-dependent window on to the mirrored hall below
 function mirrorFloor(){const m=grime(pbr('terrazzo',1.2,{ns:.35,transparent:true},'stn'),{d:.35,s:0,f:.35,up:.05,sc:.13});m.depthWrite=true;const p=m.onBeforeCompile,k=m.customProgramCacheKey();m.onBeforeCompile=(s,r)=>{p(s,r);s.uniforms.uM=MIR;s.fragmentShader='uniform float uM;\n'+s.fragmentShader.replace('#include <opaque_fragment>','#include <opaque_fragment>\n{float ct=abs(dot(normalize(vViewPosition),normal));float fr=.05+.62*pow(1.-ct,3.2);float gg=texture2D(gT,vGw.xz*.31).r;gl_FragColor.a=1.-uM*fr*(.45+.55*smoothstep(.75,.25,gg));}')};m.customProgramCacheKey=()=>k+'mir';m.userData.order=4;return m}
 const MIR={value:1};
@@ -191,6 +191,13 @@ function addPeople(P,crowd){const X=ctxOf(P),R=rng(seedOf(P)+7),u=P.under,K=comm
   if(!L.length)return;const v=new THREE.Vector3(),q=L.map(([m,x,y,z,pose,ry])=>{v.set(x,y,z).applyMatrix4(m);const dx=m.elements[0],dz=m.elements[2];return{pose,x:v.x,y:v.y,z:v.z,ry:Math.atan2(-dz,dx)+ry,seed:1+Math.floor(R()*1e5)}});const pg=buildPeople(q,u?K.pm.stn:K.pm.ext);P.people=pg;P.g.add(pg);pg.updateMatrixWorld(true)}
 function drop(P,scene){if(job?.P===P)job=null;scene.remove(P.g);P.g.traverse(o=>{if(o.isMesh&&o.material.userData.own){o.material.map?.dispose();o.material.dispose()}});P.sign.map.dispose();P.sign.dispose();forget(P.sign);if(P.wall)forget(P.wall);P.wall=null;disposeGroup(P.g);P.board.t.dispose();P.board.m.dispose();(P.under?pBlU:pBl).del(P.key);setLamps(P.key,null);lampDirty=true;P.g=P.fine=P.people=P.way=null}
 let lampDirty=false;
+// every material a station can have, each on one small thing, so that all of them can be made ready before a ride
+// a hall wall lit from behind, as some stations have
+let _bd,_lit;const lit=()=>_lit??=(()=>{const e=common().en,m=e.clone();m.userData={};m.onBeforeCompile=e.onBeforeCompile;m.customProgramCacheKey=e.customProgramCacheKey;m.vertexColors=true;m.emissive=new THREE.Color('#fff');m.emissiveMap=m.map;return register(m,'stn')})();
+export function stationKinds(){const G=new THREE.Group(),g=new THREE.BufferGeometry(),bd=_bd??=boardTex();for(const[n,k]of[['position',3],['normal',3],['uv',2],['color',3]])g.setAttribute(n,new THREE.BufferAttribute(new Float32Array(k*3),k));
+  common().stop??=stopM();lit();partMats();for(const m of new Set([...kept(),...Object.values(skins()),...Object.values(common()),...Object.values(mats()),bd.m]))if(m.isMaterial&&!m.userData.crowd){const q=new THREE.Mesh(g,m);q.castShadow=!m.transparent&&!m.userData.noCast;q.receiveShadow=true;G.add(q)}
+  for(const m of Object.values(common().pm))G.add(buildPeople([{pose:'stand',x:0,y:0,z:0,ry:0,seed:1}],m));
+  G.userData.end=()=>disposeGroup(G);return G}
 export function updateStations(scene,x,z,r,crowd,ms=1e9){MIR.value=[0,.8,1][tier()];syncEnv();updateLamps(x,z,LAMP.k,lampDirty);lampDirty=false;
   let bd=1e9,go=null;for(const k in PLAT){const P=PLAT[k],d=Math.hypot(P.x-x,P.z-z);
     if(!P.g){if(d<r&&d<bd){bd=d;go=[P,newBase]}continue}

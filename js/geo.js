@@ -59,6 +59,6 @@ export class Builder{
   m(mat){let g=this.g.get(mat);if(!g)this.g.set(mat,g=new Geo());g.col=[1,1,1];return g}
   build(o={}){const G=new THREE.Group();for(const[m,g]of this.g){if(!g.i.length)continue;const me=new THREE.Mesh(g.build(),m);me.castShadow=o.cast!==false&&!m.transparent&&!m.userData.noCast;me.receiveShadow=o.recv!==false;me.matrixAutoUpdate=false;if(m.userData.order)me.renderOrder=m.userData.order;G.add(me)}G.matrixAutoUpdate=o.auto??true;return G}
 }
-export const disposeGroup=G=>G.traverse(o=>{if(o.isMesh){if(!o.userData.shared)o.geometry.dispose();if(o.isInstancedMesh)o.dispose()}});
+export const disposeGroup=G=>G.traverse(o=>{if(o.isMesh){if(!o.userData.shared)o.geometry.dispose();if(o.isInstancedMesh||o.isBatchedMesh)o.dispose()}});
 export function canvas(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);return c}
 export function ctex(c,o={}){const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;Object.assign(t,o);return t}

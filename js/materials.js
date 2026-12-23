@@ -23,7 +23,7 @@ export function pbr(tex,size,o={},space='ext'){
     m.customProgramCacheKey=()=>'g'+(ground?1:0)+(win||'')}
   return m}
 export function plain(color,rough=.5,metal=0,o={},space='ext'){const{envK,phys,...r}=o;const m=new(phys?THREE.MeshPhysicalMaterial:THREE.MeshStandardMaterial)({color,roughness:rough,metalness:metal,vertexColors:true,...r});if(envK!=null)m.userData.envK=envK;spaces[space].add(m);return m}
-export function glass(color,o={},space='ext'){const m=new THREE.MeshPhysicalMaterial({color,roughness:.03,metalness:0,transparent:true,opacity:.28,depthWrite:false,side:THREE.DoubleSide,specularIntensity:1,...o});m.userData.order=5;m.userData.noCast=true;spaces[space].add(m);return m}
+export function glass(color,o={},space='ext'){const m=new THREE.MeshPhysicalMaterial({color,roughness:.03,metalness:0,transparent:true,opacity:.28,depthWrite:false,side:THREE.DoubleSide,specularIntensity:1,...o});m.forceSinglePass=true;m.userData.order=5;m.userData.noCast=true;spaces[space].add(m);return m}
 export function glow(color,k=1){const m=new THREE.MeshBasicMaterial({color:new THREE.Color(color).multiplyScalar(k),toneMapped:true});m.userData.noCast=true;return m}
 export const register=(m,space)=>{const s=spaces[space];s.add(m);if(m.transparent&&m.side===THREE.DoubleSide)m.forceSinglePass=true;const off=()=>{s.delete(m);m.removeEventListener('dispose',off)};m.addEventListener('dispose',off);return m};
 export const texture=T;

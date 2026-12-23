@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {slim,lite,light,etc,etcClone} from './lite.js';
 import {canvas,ctex} from './geo.js';
 import {pbr,glow,register,U,texture} from './materials.js';
-import {buildPeople,peopleMaterial,alignGrips} from './people.js';
+import {buildPeople,peoplePair,alignGrips} from './people.js';import {lampLit} from './stations_kit.js';
 import {refine,attach,attachMany,seen,VIEW} from './cells.js';
 export const CARS=[12.7,11.5,11.5,11.5,12.7],LEN=59.9,FLOOR=.96,DOOR_W=1.4,SEAT_Y=.445;
 export const mat={};
@@ -37,29 +37,25 @@ vec3 getIBLIrradiance(const in vec3 n){vec3 w=inverseTransformDirection(n,viewMa
 vec3 getIBLRadiance(const in vec3 v,const in vec3 n,const in float r){vec3 q=normalize(mix(reflect(-v,n),n,r*r));q=inverseTransformDirection(q,viewMatrix);q=vec3(dot(modelMatrix[0].xyz,q),dot(modelMatrix[1].xyz,q),dot(modelMatrix[2].xyz,q));
  vec3 c=vP-vec3(0.,2.05,0.),h=vec3(1.3,1.09,6.9),t=(sign(q)*h-c)/(q+vec3(1e-5));float k=max(.02,min(t.x,min(t.y,t.z)));q=normalize(c+q*k);return textureCubeUV(envMap,envMapRotation*q,r).rgb*envMapIntensity;}`;
 function shade(m,kind,o={}){
-  m.vertexColors=false;m.onBeforeCompile=s=>{
+  m.vertexColors=false;const S=!o.livery&&!o.glass&&kind==='ext',fam=o.livery?'P':o.glass?'G':o.wear?'W':S?'S':'',uK={value:new THREE.Vector4(o.cab?1:0,o.dirt?o.dirtK??.62:0,o.dirt>1?1:0,o.lit?1:0)},uGa={value:o.glass||0},uGl={value:new THREE.Color(o.tint||'#0a1210')};
+  m.onBeforeCompile=s=>{s.uniforms.uK=uK;
     s.uniforms.uLed=T.led;s.uniforms.uDay=T.day;s.uniforms.uGr=T.grime;s.uniforms.uNight=T.night;s.uniforms.uWet=T.wet;
     s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>\nattribute vec4 tc,tb;${HEAD}`).replace('#include <begin_vertex>',`#include <begin_vertex>
       vTC=tc;vTB=tb;vP=position;vPN=normal;
       #ifdef USE_INSTANCING
       vP=(instanceMatrix*vec4(position,1.)).xyz;
       #endif`);
-    let f=s.fragmentShader.replace('#include <common>',`#include <common>\n${HEAD}uniform float uLed,uNight,uWet;uniform vec3 uDay;uniform sampler2D uGr;float tRough,tCoat;
+    let f=s.fragmentShader.replace('#include <common>',`#include <common>\n${HEAD}uniform float uLed,uNight,uWet;uniform vec3 uDay;uniform sampler2D uGr;uniform vec4 uK;float tRough,tCoat;
       vec3 lin(vec3 c){return pow(c,vec3(2.2));}float st(float d){float w=fwidth(d)*.75+1e-6;return smoothstep(-w,w,d);}`);
     f=f.replace('#include <color_fragment>',`vec4 kc=vTC;tCoat=step(vTC.a,.5);`+(o.livery?`
       if(vTB.b>.5){vec3 G=lin(vec3(.735,.752,.765)),K=vec3(.0035),Y=vec3(.92,.555,.010);float y=vP.y,z=vP.z;vec3 c=mix(lin(vec3(.17,.18,.19)),Y,st(y-.62));c=mix(c,G,st(y-.655));
-        #ifdef CAB
-        float e=z-(-2.6+(y-.28)*1.077);c=mix(c,K,st(.47-e)*st(e-.27)*st(y-.655));c=mix(c,Y,st(-e)*st(y-.62));
-        #endif
-        c=mix(c,K,st(y-1.585));c=mix(c,Y,st(y-2.805));float top=3.115;
-        #ifdef CAB
-        top=mix(3.115,3.30,smoothstep(-3.6,-5.1,z));if(z<-5.146){float b=st(y-1.585)*st(2.805-y);c=mix(c,Y,b*st(1.12-abs(vP.x))*0.);}
-        #endif
+        if(uK.x>.5){float e=z-(-2.6+(y-.28)*1.077);c=mix(c,K,st(.47-e)*st(e-.27)*st(y-.655));c=mix(c,Y,st(-e)*st(y-.62));}
+        c=mix(c,K,st(y-1.585));c=mix(c,Y,st(y-2.805));float top=uK.x>.5?mix(3.115,3.30,smoothstep(-3.6,-5.1,z)):3.115;
         c=mix(c,lin(vec3(.53,.55,.57)),st(y-top));kc.rgb=pow(c,vec3(1./2.2));}`:'')+`
-      diffuseColor.rgb*=pow(kc.rgb,vec3(2.2));tRough=vTC.a;`+(o.dirt?`
-      {vec2 q=abs(vPN.y)>.7?vP.xz*.35:vec2(vP.z+vP.x*sign(vP.z),vP.y)*vec2(.45,.3);float n=texture2D(uGr,q).r,n2=texture2D(uGr,vec2(vP.z*1.9+vP.x*.7,vP.y*.11)).g,lo=smoothstep(1.25,.35,vP.y),ro=smoothstep(3.2,3.42,vP.y);
-       float d=lo*(.16+.5*n*n)+.10*n2*n2*smoothstep(1.7,.6,vP.y)+ro*(.18+.35*n)+.035*n;`+(o.dirt>1?`d=.30+.45*n+.2*lo;`:'')+`d*=1.-.4*uWet;
-       diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.105,.078,.055),vec3(.055,.052,.05),ro),clamp(d*${(o.dirtK??.62).toFixed(2)},0.,.85));tRough=mix(tRough,.85,clamp(d*1.1,0.,.8));tCoat*=1.-clamp(d*1.1,0.,.85);}`:''));
+      diffuseColor.rgb*=pow(kc.rgb,vec3(2.2));tRough=vTC.a;`+(o.livery||S?`
+      if(uK.y>0.){vec2 q=abs(vPN.y)>.7?vP.xz*.35:vec2(vP.z+vP.x*sign(vP.z),vP.y)*vec2(.45,.3);float n=texture2D(uGr,q).r,n2=texture2D(uGr,vec2(vP.z*1.9+vP.x*.7,vP.y*.11)).g,lo=smoothstep(1.25,.35,vP.y),ro=smoothstep(3.2,3.42,vP.y);
+       float d=lo*(.16+.5*n*n)+.10*n2*n2*smoothstep(1.7,.6,vP.y)+ro*(.18+.35*n)+.035*n;d=mix(d,.30+.45*n+.2*lo,uK.z);d*=1.-.4*uWet;
+       diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.105,.078,.055),vec3(.055,.052,.05),ro),clamp(d*uK.y,0.,.85));tRough=mix(tRough,.85,clamp(d*1.1,0.,.8));tCoat*=1.-clamp(d*1.1,0.,.85);}`:''));
     if(!m.roughnessMap)f=f.replace('#include <roughnessmap_fragment>','float roughnessFactor=roughness*tRough;').replace('#include <metalnessmap_fragment>','float metalnessFactor=vTB.a;');
     f=f.replace('#include <clearcoat_normal_fragment_begin>','#include <clearcoat_normal_fragment_begin>').replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat*=tCoat;\n#endif');
     if(o.livery)f=f.replace('#include <clearcoat_normal_fragment_maps>',`#include <clearcoat_normal_fragment_maps>
@@ -83,11 +79,11 @@ function shade(m,kind,o={}){
       #endif
       #endif
       }`);
-    if(o.glass)f=f.replace('#include <opaque_fragment>',`{float c=saturate(dot(normal,geometryViewDir));float F=.06+.94*pow(1.-c,5.);vec3 sp=radianceG*F+reflectedLight.directSpecular*2.;float a=clamp(${o.glass.toFixed(3)}/max(.35,c)*.6+F*.9,0.,1.);gl_FragColor=vec4(sp+uGl*a*(1.-F),a);}`).replace('#include <premultiplied_alpha_fragment>','').replace('#include <common>','#include <common>\nvec3 radianceG;uniform vec3 uGl;').replace('#include <lights_fragment_end>','radianceG=radiance;\n#include <lights_fragment_end>');
-    if(o.lit)f=f.replace('#include <opaque_fragment>',`{float w=smoothstep(1.7,1.9,vP.y)*smoothstep(2.7,2.5,vP.y);outgoingLight+=vec3(1.,.9,.74)*w*uNight*.55;}\n#include <opaque_fragment>`);
-    if(o.glass)s.uniforms.uGl={value:new THREE.Color(o.tint||'#0a1210')};
+    if(o.glass)f=f.replace('#include <opaque_fragment>',`{float c=saturate(dot(normal,geometryViewDir));float F=.06+.94*pow(1.-c,5.);vec3 sp=radianceG*F+reflectedLight.directSpecular*2.;float a=clamp(uGa/max(.35,c)*.6+F*.9,0.,1.);gl_FragColor=vec4(sp+uGl*a*(1.-F),a);}`).replace('#include <premultiplied_alpha_fragment>','').replace('#include <common>','#include <common>\nvec3 radianceG;uniform vec3 uGl;uniform float uGa;').replace('#include <lights_fragment_end>','radianceG=radiance;\n#include <lights_fragment_end>');
+    if(S)f=f.replace('#include <opaque_fragment>',`if(uK.w>0.){float w=smoothstep(1.7,1.9,vP.y)*smoothstep(2.7,2.5,vP.y);outgoingLight+=vec3(1.,.9,.74)*w*uNight*.55;}\n#include <opaque_fragment>`);
+    if(o.glass){s.uniforms.uGl=uGl;s.uniforms.uGa=uGa}
     s.fragmentShader=f};
-  m.customProgramCacheKey=()=>'tr4'+kind+JSON.stringify(o);m.userData.kind=kind;return register(m,kind)}
+  m.customProgramCacheKey=()=>'tr5'+kind+fam;m.userData.kind=kind;return register(m,kind)}
 const std=o=>new THREE.MeshStandardMaterial({color:'#fff',roughness:1,metalness:1,...o});
 const pane=(kind,a,tint,ord)=>{const m=shade(std({roughness:1,transparent:true,depthWrite:false,premultipliedAlpha:true}),kind,{glass:a,tint});m.userData.order=ord;m.userData.noCast=true;return m};
 function tex(f,srgb){if(etc)return etcClone(texture(f,srgb));const t=texture(f,srgb).clone();t.wrapS=t.wrapT=THREE.RepeatWrapping;const s=texture(f,srgb);const w=()=>s.image?(t.image=s.image,t.needsUpdate=true):setTimeout(w,30);w();return t}
@@ -97,7 +93,7 @@ function grimeTex(){const n=256,a=new Uint8Array(n*n*4);let r=7;const R=()=>(r=(
 function initMats(){
   T.grime.value=grimeTex();
   const phys=o=>new THREE.MeshPhysicalMaterial({color:'#fff',roughness:1,metalness:1,clearcoat:1,clearcoatRoughness:.05,...o});
-  const paint=cab=>{const m=phys({defines:{STANDARD:'',PHYSICAL:'',...(cab?{CAB:''}:{})}});return shade(m,'ext',{livery:1,dirt:1,cab:cab?1:0})};
+  const paint=cab=>{const m=phys();return shade(m,'ext',{livery:1,dirt:1,cab:cab?1:0})};
   Object.assign(mat,{paintC:paint(true),paint:paint(false),xu:shade(std(),'ext',{dirt:1,dirtK:.7}),bog:shade(std(),'ext',{dirt:2,dirtK:.8}),iu:shade(std(),'int',{wear:1}),
     glass:pane('ext',.34,'#0b100f',6),gws:pane('ext',.14,'#0a0f0f',7),glassL:pane('ext',.04,'#0c0f10',7),glassI:pane('int',.30,'#070b0a',5),gwsI:pane('int',.05,'#070b0a',5),glassS:pane('int',.05,'#16231f',4),
     glassX:shade(std({}),'ext',{lit:1}),blind:null,
@@ -173,7 +169,7 @@ export class Train{
     for(const im of this.bog)im.instanceMatrix.needsUpdate=true;for(const im of this.wh)im.instanceMatrix.needsUpdate=true;
     daylight();if(this.driver)this.driver.visible=!(window.G?.view==='cab'&&window.G.focus?.actor?.tm===this);if(this.lever){const f=window.G?.focus,h=f?.actor?.tm===this&&f.drv?(f.drv.em?-1.1:f.drv.h||0):0;this.lh=(this.lh||0)+(h-(this.lh||0))*.25;this.lever.rotation.x=-this.lh*.62}}
   populate(load,seed=1){
-    if(!this.full)return;this.people?.forEach(p=>{p.parent?.remove(p);p.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.dispose?.()}})});this.people=[];const m=TPL.pm??=register(peopleMaterial(),'int');let r=seed;const R=()=>(r=(r*16807)%2147483647)/2147483647;for(let i=0;i<4;i++)R();
+    if(!this.full)return;this.people?.forEach(p=>{p.parent?.remove(p);p.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.dispose?.()}})});this.people=[];const m=TPL.pm??=peoplePair(m=>lampLit(register(m,'int'),true));let r=seed;const R=()=>(r=(r*16807)%2147483647)/2147483647;for(let i=0;i<4;i++)R();
     for(const c of this.cars){const L=[];c.src.seats.forEach((p,i)=>{if(this.reserved&&this.reserved.car===c.i&&this.reserved.seat===i)return;if(R()<Math.min(.92,load*1.05))L.push({pose:R()<.36?'phone':'sit',x:p.x-p.s*.27,y:FLOOR,z:p.z,ry:p.s>0?-Math.PI/2:Math.PI/2,seed:1+Math.floor(R()*1e5)})});
       c.src.stand.forEach(p=>{if(R()<Math.max(0,load-.42)*1.1)L.push({pose:R()<.55?'hold':'stand',x:p[0]+(R()-.5)*.1,y:FLOOR,z:p[1]+(R()-.5)*.16,ry:R()*6.28,seed:1+Math.floor(R()*1e5)})});
       // hands close on the real strap loops and door poles: same layout as tools/train_int.py

@@ -2,7 +2,7 @@
 // rigid-body reprojection of the trains -> bloom -> automatic exposure, white balance and a film-like tone curve.
 import * as THREE from 'three';
 import {light} from './lite.js';
-import {frameView} from './cells.js';
+import {frameView,seen} from './cells.js';
 import {RT,GU,HOOKS,DAY} from './gfx_shared.js';
 import {SUN,sunDone,sunGL} from './gfx_sun.js';
 import {Meter} from './gfx_gpu.js';
@@ -117,7 +117,7 @@ export class Post{
         if(u.ds.value||u.dl.value){vo=1;if(on){L.forEach((l,i)=>{u['s'+i].value=l.shadow.map.texture;u['m'+i].value.copy(l.shadow.matrix)});u.sd.value.copy(L[0].position).sub(L[0].target.position).normalize();u.sc.value.set(L[0].color.r,L[0].color.g,L[0].color.b).multiplyScalar(L[0].intensity)}u.ns.value=on?L.length:0;if(u.dl.value){u.lp.value.setFromMatrixPosition(sp.matrixWorld);u.ld.value.setFromMatrixPosition(sp.target.matrixWorld).sub(u.lp.value).normalize();u.lc.value.set(sp.color.r,sp.color.g,sp.color.b).multiplyScalar(sp.intensity);u.hs.value=Math.cos(sp.angle)}
         u.iP.value.copy(I0);u.cW.value.copy(W);u.cp.value.copy(cam.position);set(this.vol,{tL:RT.lin.texture,fr:this.frame%64});this.pass(this.vol,this.vT)}}
       mt.begin('compose');set(this.comp,{tV:this.vT.texture,vo,t:src,tA:this.aoB.texture,tD:D,tL:RT.lin.texture,ar:[w,h]});nf(this.comp.uniforms);this.pass(this.comp,this.cT);src=this.cT.texture}
-    if(taa){mt.begin('taa');const u=this.taa.uniforms,iVP=Mx().multiplyMatrices(W,IJ);u.re.value.multiplyMatrices(pVP,iVP);u.nc.value=L.length;L.forEach(([,c],i)=>{const m=c.g.matrix,inv=m.clone().invert(),p=this.prevCar.get(c)||m;u.bM.value[i].multiplyMatrices(inv,iVP);u.bR.value[i].copy(pVP).multiply(p).multiply(u.bM.value[i]);u.bS.value[i].set(1.5,2.35,c.len/2+.25)});
+    if(taa){mt.begin('taa');const u=this.taa.uniforms,iVP=Mx().multiplyMatrices(W,IJ);u.re.value.multiplyMatrices(pVP,iVP);const go=L.filter(([,c])=>{const m=c.g.matrix,p=this.prevCar.get(c),e=m.elements;return p&&!p.equals(m)&&seen(e[12],e[13]+1.7,e[14],c.len/2+2)});u.nc.value=go.length;go.forEach(([,c],i)=>{const m=c.g.matrix,inv=m.clone().invert(),p=this.prevCar.get(c);u.bM.value[i].multiplyMatrices(inv,iVP);u.bR.value[i].copy(pVP).multiply(p).multiply(u.bM.value[i]);u.bS.value[i].set(1.5,2.35,c.len/2+.25)});
       const o=this.hT[this.hi^=1];set(this.taa,{t:src,tH:this.hT[1-this.hi].texture,tD:D,res:[this.w,this.h],jit:[jx,jy],ex,keep});this.pass(this.taa,o);src=o.texture}
     for(const[,c]of this.all){let m=this.prevCar.get(c);if(!m)this.prevCar.set(c,m=Mx());m.copy(c.g.matrix)}this.pV.copy(V);this.pP.copy(P0);this.pos.copy(cam.position);
     mt.begin('exposure');set(this.copy,{t:src});this.pass(this.copy,RT.half);set(this.lum,{t:RT.half.texture,ex});this.pass(this.lum,this.lumT);const e0=this.eT[this.ei],e1=this.eT[this.ei^=1];set(this.exp,{tM:this.lumT.texture,tP:e0.texture,ex,dt:Math.max(0,dT),snap:cut||this.n<2?1:0});this.pass(this.exp,e1);

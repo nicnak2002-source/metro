@@ -9,9 +9,14 @@ export const RT={half:sharedRT(2,2,{generateMipmaps:true,minFilter:THREE.LinearM
 // gfA: x ssr on, y frame noise, z 1/height-scale, w camera height; gfB: car box half length, width, height, unused
 export const GU={gfHz:{value:RT.hz.texture},gfSun:{value:V4(0,1,0,0)},gfA:{value:V4(0,0,1/900,0)},gfB:{value:V4()},gfC:{value:RT.half.texture},gfD:{value:RT.lin.texture},gfPS:{value:M4()},gfPM:{value:M4()},gfCar:{value:M4()}};
 export const HOOKS=[];
+// drawing order: solid things first (0), then shapes with holes in them from near to far, then the sky. A solid thing hides what is behind it
+// before that is worked out; a shape with holes is worked out wherever nothing drawn so far hides it
+export const ORD={people:1,near:2,trees:3,far:4,sky:10};
 // colour of daylight for the camera's white balance, and how far to correct for it
 export const DAY={c:[1,1,1],w:0};
 for(const k in THREE.ShaderLib){const u=THREE.ShaderLib[k].uniforms;if(u.fogColor)for(const n of['gfHz','gfA'])u[n]=GU[n];if(u.roughness)for(const n in GU)u[n]=GU[n]}
+// ---- cut-out shapes: where a whole block of pixels is clear, stop there
+{const a='if ( diffuseColor.a < alphaTest ) discard;',s=C.alphatest_fragment;if(!s.includes(a))console.warn('gfx: cut-out patch did not apply');C.alphatest_fragment=s.replace(a,'float gfA0=diffuseColor.a+fwidth(diffuseColor.a);'+a+'if(gfA0<alphaTest){gl_FragColor=vec4(0.);return;}')}
 // ---- aerial perspective: light scattered into the view ray takes the colour of the sky low in that direction
 C.fog_pars_vertex=`#ifdef USE_FOG
 varying float vFogDepth;varying vec3 vFogP;

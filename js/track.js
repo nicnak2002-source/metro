@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {disposeGroup,canvas,ctex} from './geo.js';
 import {mats} from './materials.js';
 import {NET} from './net.js';
-import {lite} from './lite.js';
+import {lite,tinted} from './lite.js';
 import {B2,register,skins,C,fil,grime,updatePools,tier,rng,CUTS,spend} from './stations_kit.js';
 import {refine,attachMany} from './cells.js';
 import {rail,SP,RX,sleeperT,mastT,weightT,WIRE,CATH,brkT,lampT,busT,cabT,initPools,pools} from './track_parts.js';
@@ -30,7 +30,8 @@ export function initTrack(){
   // distant palisade: mip-safe coverage, faded out where the modelled panels take over
   const fc=canvas(256,256,g=>{g.clearRect(0,0,256,256);g.fillStyle='#8a938f';for(let i=0;i<8;i++){g.fillRect(i*32+8,12,14,244);g.beginPath();g.moveTo(i*32+8,13);g.lineTo(i*32+10,3);g.lineTo(i*32+13,13);g.lineTo(i*32+15,5);g.lineTo(i*32+17,13);g.lineTo(i*32+20,3);g.lineTo(i*32+22,13);g.fill();g.fillStyle='#69716e';g.fillRect(i*32+14,12,2,244);g.fillStyle='#8a938f'}g.fillStyle='#7d8683';g.fillRect(0,48,256,8);g.fillRect(0,196,256,8);g.fillStyle='#4b504e';g.fillRect(0,56,256,3);g.fillRect(0,204,256,3)});
   fenceMat=grime(new THREE.MeshStandardMaterial({map:ctex(fc,{wrapS:THREE.RepeatWrapping}),transparent:true,depthWrite:false,side:THREE.DoubleSide,roughness:.7,metalness:.15,color:'#7e8b91'}),{d:.12,s:.1,f:0,near:0,t:[.075,.082,.085]});fenceMat.userData.noCast=true;register(fenceMat,'ext');
-  const pc=fenceMat.onBeforeCompile;fenceMat.onBeforeCompile=(s,r)=>{pc(s,r);s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>\n{float fd=distance(vGw.xz,cameraPosition.xz);if(fd<${(PALI-3).toFixed(1)}*fK)discard;}`).replace('void main()','uniform float fK;\nvoid main()');s.uniforms.fK=fK};fenceMat.customProgramCacheKey=()=>'palifar2';
+  const pc=fenceMat.onBeforeCompile;fenceMat.onBeforeCompile=(s,r)=>{pc(s,r);s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>\n{float fd=distance(vGw.xz,cameraPosition.xz);if(fd<${(PALI-3).toFixed(1)}*fK)discard;}
+{float fa=diffuseColor.a+fwidth(diffuseColor.a);if(fa<.003){gl_FragColor=vec4(0.);return;}}`).replace('void main()','uniform float fK;\nvoid main()');s.uniforms.fK=fK};fenceMat.customProgramCacheKey=()=>'palifar2';
   // conductors never get thinner than about two thirds of a pixel, so they do not crawl
   wireMat=new THREE.MeshStandardMaterial({color:'#4a4038',roughness:.5,metalness:.55});wireMat.userData.noCast=true;wireMat.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n{float wd=length((modelViewMatrix*vec4(position,1.)).xyz);transformed+=normal*max(0.,wd*.00042-.005);}')};register(wireMat,'ext');
   initPools();
@@ -138,14 +139,16 @@ function* buildPiece(p,ground){
   yield;const GG=yield* B.parts({cast:true,cut:CUTS});yield;GG.position.set(ox,oy,oz);GG.name='track';
   // sleepers
   const surf=[];for(const r of runs((a,b)=>!und(a,b)))step(r,SP,f=>surf.push(f));
-  if(surf.length){sleeperG??=sleeperT().build({keep:1}).children.map(m=>{refine(m.geometry,{max:1e9,errs:[0,.006,.012,.025,.05,.1,.2]});return[m.geometry,m.material]});
+  if(surf.length){
     // near ones in quarters of the length, so that only those in the picture are drawn and only the nearest in full
-    const mk=w0=>{let a=null;return sleeperG.map(([g,m])=>{const im=new THREE.InstancedMesh(g,m,w0.length);im.userData.shared=true;if(a){im.instanceMatrix=a.instanceMatrix;im.instanceColor=a.instanceColor}else{a=im;w0.forEach((i,k)=>{const f=surf[i];im.setMatrixAt(k,M4(f,(hash(f.s|0)-.5)*.03));const w=.82+hash(f.s*3|0,p.ci)*.3;im.setColorAt(k,cc.setRGB(w,w*(.96+hash(f.s|0,5)*.06),w*(.92+hash(f.s|0,9)*.1)))})}im.receiveShadow=true;im.computeBoundingSphere();attachMany(im,{fine:2});const q=new THREE.Group();q.matrixAutoUpdate=false;q.visible=false;q.add(im);GG.add(q);return q})};
+    const mk=w0=>{let a=null;return sleepers().map(([g,m])=>{const im=new THREE.InstancedMesh(g,tinted(m),w0.length);im.userData.shared=true;if(a){im.instanceMatrix=a.instanceMatrix;im.instanceColor=a.instanceColor}else{a=im;w0.forEach((i,k)=>{const f=surf[i];im.setMatrixAt(k,M4(f,(hash(f.s|0)-.5)*.03));const w=.82+hash(f.s*3|0,p.ci)*.3;im.setColorAt(k,cc.setRGB(w,w*(.96+hash(f.s|0,5)*.06),w*(.92+hash(f.s|0,9)*.1)))})}im.receiveShadow=true;im.computeBoundingSphere();attachMany(im,{fine:2});const q=new THREE.Group();q.matrixAutoUpdate=false;q.visible=false;q.add(im);GG.add(q);return q})};
     surf.forEach(f=>{pool('clip',M4(f));pool('stone',M4(f,0,0,1,1))});const all=surf.map((_,i)=>i),n=Math.max(1,Math.round(surf.length/40));p.sl=mk(all);yield;
     p.sq=[];for(let k=0;k<n;k++){const L=all.slice(Math.round(k*surf.length/n),Math.round((k+1)*surf.length/n));if(L.length)p.sq.push(...mk(L))}}
   yield;for(const k in Pl)pools[k].add(p.id,Pl[k]);p.pl=Object.keys(Pl);
   return GG}
-let sleeperG=null;const cc=new THREE.Color();
+let sleeperG=null;const cc=new THREE.Color(),sleepers=()=>sleeperG??=sleeperT().build({keep:1}).children.map(m=>{refine(m.geometry,{max:1e9,errs:[0,.006,.012,.025,.05,.1,.2]});return[m.geometry,m.material]});
+// a start below ground has none of these near
+export function trackKinds(){const G=new THREE.Group();for(const[g,m]of sleepers()){const im=new THREE.InstancedMesh(g,tinted(m),1);im.setColorAt(0,cc.setRGB(1,1,1));im.receiveShadow=true;G.add(im)}return G}
 export function railing(B,K,F,x,y,h){const g=B.c(K.metal,'galv');for(const yy of[h,h*.5]){const pr=[];for(let a=0;a<=6;a++){const t=-a/6*6.283;pr.push([x+Math.cos(t)*.021,y+yy+Math.sin(t)*.021])}g.swp(pr,F,{crease:80})}for(let i=0;i<F.length-1;i++){const a=F[i],b=F[i+1],n=Math.max(1,Math.round((b.s-a.s)/2.2));for(let k=0;k<n;k++){const f=lerpF(a,b,k/n);g.tube([[f.x+f.rx*x,f.y+y-.05,f.z+f.rz*x],[f.x+f.rx*x,f.y+y+h,f.z+f.rz*x]],.021,6)}}}
 let plats=[];export const setPlatforms=l=>plats=l;const nearPlatform=(x,z)=>plats.some(p=>Math.hypot(p[0]-x,p[1]-z)<p[2]);
 let job=null;// the piece being built, a few milliseconds of work per frame

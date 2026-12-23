@@ -3,11 +3,11 @@ export const TS=400,N=51,U=20;
 export const hash=(a,b=0)=>{let h=Math.imul(a|0,374761393)+Math.imul(b|0,668265263);h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296};
 // growable vertex sink. Layout: position f32x3, normal i8x4, uv f32x2, tint u8x4, style u8x4 (layer, window style, seed, flags), dims u16x2 (cm)
 export class Buf{
-  constructor(){this.cap=4096;this.n=0;this.alloc(this.cap);this.ic=8192;this.I=new Uint32Array(this.ic);this.k=0;this.t=[255,255,255,255];this.s=[0,0,0,0];this.d=[0,0]}
+  constructor(){this.cap=4096;this.n=0;this.alloc(this.cap);this.ic=8192;this.I=new Uint32Array(this.ic);this.k=0;this.t=[255,255,255,255];this.s=[0,0,0,0];this.d=[0,0];this.h=0}
   alloc(c){const o=this,g=(A,T,s)=>{const b=new T(c*s);A&&b.set(A);return b};o.P=g(o.P,Float32Array,3);o.Nn=g(o.Nn,Int8Array,4);o.Uv=g(o.Uv,Float32Array,2);o.T=g(o.T,Uint8Array,4);o.S=g(o.S,Uint8Array,4);o.D=g(o.D,Uint16Array,2);o.cap=c}
   v(x,y,z,nx,ny,nz,u,w){if(this.n>=this.cap)this.alloc(this.cap*2);const i=this.n++;this.P[i*3]=x;this.P[i*3+1]=y;this.P[i*3+2]=z;this.Nn[i*4]=nx*127;this.Nn[i*4+1]=ny*127;this.Nn[i*4+2]=nz*127;this.Uv[i*2]=u;this.Uv[i*2+1]=w;this.T.set(this.t,i*4);this.S.set(this.s,i*4);this.D[i*2]=this.d[0];this.D[i*2+1]=this.d[1];return i}
   tri(a,b,c){if(this.k+3>this.ic){this.ic*=2;const q=new Uint32Array(this.ic);q.set(this.I);this.I=q}this.I[this.k++]=a;this.I[this.k++]=b;this.I[this.k++]=c}
-  set(layer,style=0,seed=0,flags=0){this.s=[layer,style,seed,flags];return this}
+  set(layer,style=0,seed=0,flags=0){if(style===13)this.h=1;/* railings: a shape with holes */this.s=[layer,style,seed,flags];return this}
   tint(r,g,b,a=255){this.t=[r,g,b,a];return this}
   dim(L,H){this.d=[Math.min(65535,L*100|0),Math.min(65535,H*100|0)];return this}
   // ccw quad with metric uv along ab and ad
@@ -26,7 +26,7 @@ export class Buf{
       let nx=uy*tz-uz*ty,ny=uz*tx-ux*tz,nz=ux*ty-uy*tx;const k=Math.hypot(nx,ny,nz);nx/=k;ny/=k;nz/=k;const bx=ty*nz-tz*ny,by=tz*nx-tx*nz,bz=tx*ny-ty*nx;const R=typeof r==='function'?r(i/(m-1)):r;if(i)Lg+=Math.hypot(p[0]-o[0],p[1]-o[1],p[2]-o[2]);const st=this.n;
       for(let s=0;s<=seg;s++){const a=s/seg*6.28318,c=Math.cos(a),e=Math.sin(a),X=nx*c+bx*e,Y=ny*c+by*e,Z=nz*c+bz*e;this.v(p[0]+X*R,p[1]+Y*R,p[2]+Z*R,X,Y,Z,s/seg*R*6.28,Lg)}
       if(i)for(let s=0;s<seg;s++){const a=base+s,b=st+s;this.tri(a,b,b+1);this.tri(a,b+1,a+1)}base=st}return this}
-  out(){const c=this.n;if(!this.k)return null;const P=this.P,lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(let i=0;i<c*3;i++){const k=i%3,v=P[i];if(v<lo[k])lo[k]=v;if(v>hi[k])hi[k]=v}const B=[0,1,2].map(k=>(lo[k]+hi[k])/2);B.push(Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/2);return{B,n:c,P:this.P.slice(0,c*3),N:this.Nn.slice(0,c*4),U:this.Uv.slice(0,c*2),T:this.T.slice(0,c*4),S:this.S.slice(0,c*4),D:this.D.slice(0,c*2),I:c>65535?this.I.slice(0,this.k):new Uint16Array(this.I.subarray(0,this.k))}}
+  out(){const c=this.n;if(!this.k)return null;const P=this.P,lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(let i=0;i<c*3;i++){const k=i%3,v=P[i];if(v<lo[k])lo[k]=v;if(v>hi[k])hi[k]=v}const B=[0,1,2].map(k=>(lo[k]+hi[k])/2);B.push(Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/2);return{B,h:this.h,n:c,P:this.P.slice(0,c*3),N:this.Nn.slice(0,c*4),U:this.Uv.slice(0,c*2),T:this.T.slice(0,c*4),S:this.S.slice(0,c*4),D:this.D.slice(0,c*2),I:c>65535?this.I.slice(0,this.k):new Uint16Array(this.I.subarray(0,this.k))}}
 }
 export function basis(nx,ny,nz){let tx=nz,tz=-nx;const l=Math.hypot(tx,tz);if(l<.02)return[1,0,0,0,0,-1];tx/=l;tz/=l;return[tx,0,tz,ny*tz,nz*tx-nx*tz,-ny*tx]}
 // ------------------------------------------------------------------ weighted straight skeleton as emitted strips

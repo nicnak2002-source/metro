@@ -24,13 +24,15 @@ export const undo=()=>set(L,+get('metro-lite-was8')||null);
 export const lower=()=>set(L,Math.min(3,lite+1)),clearLite=()=>set(L,null);
 // after the graphics card has its copy, the one in ordinary memory can go
 export const drop=t=>{t.onUpdate=()=>{t.onUpdate=null;const d=t.source.data;if(d&&d.data)d.data=null};return t};
-const gone=function(){this.array=null};
+const gone=function(){this.was=this.array.constructor;this.array=null};
 export const slim=(g,ix=true,pos=true)=>{if(!g.boundingSphere)g.computeBoundingSphere();for(const q of[ix&&g.index,...Object.entries(g.attributes).filter(e=>pos||e[0]!=='position').map(e=>e[1])]){const a=q&&(q.isInterleavedBufferAttribute?q.data:q);if(a&&!a.isInstancedBufferAttribute&&!a.isInstancedInterleavedBuffer&&a.usage===THREE.StaticDrawUsage)a.onUpload(gone)}return g};
 // Instanced and plain meshes need different shaders. When both share one material the renderer works its settings out again
 // for every object on every frame, so instanced meshes get a twin that reads everything through to the original.
-const twins=new WeakMap();let tid=1e6;
-const twin=m=>{if(!m||Object.hasOwn(m,'twinOf'))return m;let t=twins.get(m);if(!t){t=Object.create(m);Object.defineProperty(t,'id',{value:tid++});t.twinOf=m;twins.set(m,t)}return t};
-Object.defineProperty(THREE.InstancedMesh.prototype,'material',{configurable:true,get(){return this._mat},set(m){this._mat=Array.isArray(m)?m.map(twin):twin(m)}});
+const twins=new WeakMap(),twinsC=new WeakMap();let tid=1e6;
+const twin=(m,W=twins)=>{if(!m||Object.hasOwn(m,'twinOf'))return m;let t=W.get(m);if(!t){t=Object.create(m);Object.defineProperty(t,'id',{value:tid++});t.twinOf=m;W.set(m,t)}return t};
+// and another for repeated things that each have a colour of their own
+export const tinted=m=>twin(m,twinsC);
+Object.defineProperty(THREE.InstancedMesh.prototype,'material',{configurable:true,get(){return this._mat},set(m){this._mat=Array.isArray(m)?m.map(q=>twin(q)):twin(m)}});
 // Meshes that share one shape but have their own positions each keep their own link to it. Otherwise every one of them re-sends that link on every frame.
 let gid=2e6;const GD=THREE.InstancedMesh.prototype.dispose;
 Object.defineProperty(THREE.InstancedMesh.prototype,'geometry',{configurable:true,get(){return this._geo},set(g){const o=g&&Object.hasOwn(g,'geoOf')?g.geoOf:g;if(!o){this._geo=o;return}const M=this._gm??=new Map();let t=M.get(o);if(!t){t=Object.create(o);Object.defineProperty(t,'id',{value:gid++});t.geoOf=o;t._listeners=undefined;M.set(o,t)}this._geo=t}});

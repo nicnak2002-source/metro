@@ -23,7 +23,8 @@ const HASH=`float h1(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p)
 // ------------------------------------------------------------------ buildings
 // Never use "flat" varyings here: the graphics layer of iPhones, iPads and Macs then copies the index list of every draw call on every frame into a
 // buffer of its own, which took hundreds of megabytes. The numbers are the same at all three corners of a triangle, so rounding gives them back exactly.
-let _arch;export function archMat(){return _arch??=(()=>{const m=new THREE.MeshStandardMaterial({color:'#fff',roughness:1,metalness:0});register(m,'ext');
+// holes: some of the walls are railings (style 13). Without them the graphics chip may skip whatever is hidden behind something nearer
+const _arch=[];export function archMat(holes){return _arch[+!!holes]??=(()=>{const m=new THREE.MeshStandardMaterial({color:'#fff',roughness:1,metalness:0});register(m,'ext');
   m.onBeforeCompile=s=>{uni(s,['uNight','uWet','tW','tWn','tSign','tNo']);
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 aU;attribute vec4 aT,aS;attribute vec2 aD;varying vec2 vQ,vDq;varying vec4 vSq,vT;varying vec3 vWP,vWN;').replace('#include <begin_vertex>','#include <begin_vertex>\nvQ=aU;vSq=aS;vDq=aD;vT=vec4(pow(aT.rgb,vec3(2.2)),aT.a);vWP=(modelMatrix*vec4(position,1.)).xyz;vWN=normal;');
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
@@ -39,7 +40,7 @@ vec3 room(vec2 p,vec3 d,float w,float h,float dp,float id,out float dep){float t
 void facade(inout vec4 dc){vS=floor(vSq+.5);vDm=floor(vDq+.5)*.01;int lay=int(vS.x+.5),sty=int(vS.y+.5),fg=int(vS.w+.5);float sd=floor(vS.z+.5);vec3 N=normalize(vWN);vec2 hz=vec2(N.z,-N.x);float hl=length(hz);vec3 T=hl<.02?vec3(1.,0.,0.):vec3(hz.x/hl,0.,hz.y/hl),Bt=cross(N,T);
   vec2 q=vQ,fw=max(fwidth(q),vec2(1e-4));float aa=max(fw.x,fw.y);vec3 V=normalize(vWP-cameraPosition);float dist=length(vWP-cameraPosition);
   vec4 n1=no(vWP.xz*.011+vWP.y*.017),n2=no((q+sd*3.7)*.21);gGl=0.;gEm=vec3(0.);
-  if(sty==13){float pp=fract(q.x/.155),b=abs(pp-.5);float bar=step(.27,b*1.)*0.+step(b,.23),rail=step(abs(q.y-vDm.y*.12),.03)+step(abs(q.y-vDm.y*.85),.03);float top=vDm.y-abs(pp-.5)*.35;if(aa>.07){if(h2(floor(gl_FragCoord.xy))>.45+rail)discard;}else if((bar<.5||q.y>top)&&rail<.5)discard;}
+  ${holes?`if(sty==13){float pp=fract(q.x/.155),b=abs(pp-.5);float bar=step(.27,b*1.)*0.+step(b,.23),rail=step(abs(q.y-vDm.y*.12),.03)+step(abs(q.y-vDm.y*.85),.03);float top=vDm.y-abs(pp-.5)*.35;if(aa>.07){if(h2(floor(gl_FragCoord.xy))>.45+rail)discard;}else if((bar<.5||q.y>top)&&rail<.5)discard;}`:''}
   // base material
   vec2 uv=q/SC[lay]+vec2(h1(sd+1.),h1(sd+2.))*(sty>0||(fg&64)!=0?3.:0.);vec4 a=texture(tW,vec3(uv,float(lay)));vec4 nr=texture(tWn,vec3(uv,float(lay)));vec3 c=a.rgb*vT.rgb;vec2 nxy=(nr.rg*2.-1.)*(lay==7?.35:1.1);gRg=nr.b*RT[lay];
   float mac=mix(.80,1.16,n1.r)*mix(.88,1.1,n2.g);
@@ -88,15 +89,16 @@ void facade(inout vec4 dc){vS=floor(vSq+.5);vDm=floor(vDq+.5)*.01;int lay=int(vS
   if(sty==15){c=vec3(.12,.14,.14);gGl=1.;gRg=.05;}
   nxy*=1.-smoothstep(60.,260.,dist)*.7;gN=normalize(N+T*nxy.x+Bt*nxy.y);float wt=uWet*(N.y>.3?.5:.22);c*=1.-wt;gRg=mix(gRg,gRg*.45,uWet*(N.y>.3?.8:.3));dc.rgb=c;}`)
      .replace('#include <map_fragment>','facade(diffuseColor);').replace('#include <roughnessmap_fragment>','float roughnessFactor=gRg;').replace('#include <normal_fragment_maps>','normal=normalize((viewMatrix*vec4(gN,0.)).xyz);').replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=gEm;').replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor=mix(material.specularColor,vec3(.13),gGl);')};
-  m.customProgramCacheKey=()=>'arch1';return m})()}
+  m.customProgramCacheKey=()=>holes?'arch1h':'arch1';return m})()}
 export function archGeo(o){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(o.P,3));g.setAttribute('normal',new THREE.BufferAttribute(o.N,4,true));g.setAttribute('aU',new THREE.BufferAttribute(o.U,2));g.setAttribute('aT',new THREE.BufferAttribute(o.T,4,true));g.setAttribute('aS',new THREE.BufferAttribute(o.S,4));g.setAttribute('aD',new THREE.BufferAttribute(o.D,2));g.setIndex(new THREE.BufferAttribute(o.I,1));o.B?g.boundingSphere=new THREE.Sphere(new THREE.Vector3(o.B[0],o.B[1],o.B[2]),o.B[3]):g.computeBoundingSphere();return g}
 // ------------------------------------------------------------------ ground
-export function groundMat(t,ox,oz,TL){const NT=TL.length;const mk=(d,S,mip)=>{const x=new THREE.DataTexture(d,S,S);x.magFilter=THREE.LinearFilter;x.minFilter=mip?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;x.generateMipmaps=mip;x.anisotropy=mip?4:1;x.needsUpdate=true;return drop(x)};const A=mk(t.A,t.S,false),B=mk(t.B,t.S2,true);
+const NC=96; // room for this many tunnel points in one tile: one length for all, so that all tiles share one shader
+export function groundMat(t,ox,oz,TL){const NT=TL.length?NC:0;const mk=(d,S,mip)=>{const x=new THREE.DataTexture(d,S,S);x.magFilter=THREE.LinearFilter;x.minFilter=mip?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;x.generateMipmaps=mip;x.anisotropy=mip?4:1;x.needsUpdate=true;return drop(x)};const A=mk(t.A,t.S,false),B=mk(t.B,t.S2,true);
   const m=new THREE.MeshStandardMaterial({roughness:1});const cA={value:A};m.userData.tx=[A,B];m.userData.sharp=(d,S)=>{const o=m.userData.tx[0];m.userData.tx[0]=cA.value=mk(d,S,false);o.dispose()};register(m,'ext');
   m.onBeforeCompile=sh=>{uni(sh,['uNight','uWet','uWin','tFar','uFarB','tG','tGn','tNo']);sh.uniforms.cA=cA;sh.uniforms.cB={value:B};sh.uniforms.uO={value:new THREE.Vector2(ox,oz)};
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vL;varying float vY;varying vec3 vWN,vWP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvL=position.xz;vY=position.y;vWN=normal;vWP=(modelMatrix*vec4(position,1.)).xyz;');
-    let clip='',ut='';if(NT){const x=TL.map(e=>e[0]-ox),z=TL.map(e=>e[2]-oz);sh.uniforms.tB={value:new THREE.Vector4(Math.min(...x)-5,Math.min(...z)-5,Math.max(...x)+5,Math.max(...z)+5)};sh.uniforms.tP={value:TL.map(e=>new THREE.Vector3(e[0]-ox,e[1],e[2]-oz))};sh.uniforms.tD={value:TL.map(e=>new THREE.Vector2(e[3],e[4]))};
-      ut=`uniform vec4 tB;uniform vec3 tP[${NT}];uniform vec2 tD[${NT}];`;clip=`\nif(vL.x>tB.x&&vL.y>tB.y&&vL.x<tB.z&&vL.y<tB.w)for(int q=0;q<${NT};q++){vec2 d=vL-tP[q].xz;if(abs(dot(d,tD[q]))<3.1&&abs(d.x*tD[q].y-d.y*tD[q].x)<2.72&&vY<tP[q].y+4.55&&vY>tP[q].y-2.)discard;}`}
+    let clip='',ut='';if(NT){const x=TL.map(e=>e[0]-ox),z=TL.map(e=>e[2]-oz);sh.uniforms.tB={value:new THREE.Vector4(Math.min(...x)-5,Math.min(...z)-5,Math.max(...x)+5,Math.max(...z)+5)};const pad=Array.from({length:NC},(_,i)=>TL[i]||TL[0]);sh.uniforms.tP={value:pad.map(e=>new THREE.Vector3(e[0]-ox,e[1],e[2]-oz))};sh.uniforms.tD={value:pad.map(e=>new THREE.Vector2(e[3],e[4]))};sh.uniforms.tN={value:Math.min(NC,TL.length)};
+      ut=`uniform vec4 tB;uniform int tN;uniform vec3 tP[${NC}];uniform vec2 tD[${NC}];`;clip=`\nif(vL.x>tB.x&&vL.y>tB.y&&vL.x<tB.z&&vL.y<tB.w)for(int q=0;q<tN;q++){vec2 d=vL-tP[q].xz;if(abs(dot(d,tD[q]))<3.1&&abs(d.x*tD[q].y-d.y*tD[q].x)<2.72&&vY<tP[q].y+4.55&&vY>tP[q].y-2.)discard;}`}
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>\n${ut}varying vec2 vL;varying float vY;varying vec3 vWN,vWP;uniform sampler2D cA,cB,tNo,tFar;uniform highp sampler2DArray tG,tGn;uniform float uNight,uWet,uWin;uniform vec4 uFarB;uniform vec2 uO;${HASH}
       float gR;vec3 gN;
       void lay(inout vec3 c,inout vec3 n,vec2 p,float l,float s,vec3 tint,float w){if(w<.004)return;vec3 a=texture(tG,vec3(p/s,l)).rgb*tint,b=texture(tGn,vec3(p/s,l)).rgb;c=mix(c,a,w);n=mix(n,b,w);}

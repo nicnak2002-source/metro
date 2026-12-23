@@ -26,9 +26,11 @@ float gfContact(vec3 P,vec3 L,vec3 N){float z=-P.z;P+=N*(.006+.0022*z);if(gfA.x<
 #endif
 #endif
 `;
+// lamps that are switched off, or too far away to reach this point, are not worked out at all
+function dark(s){let n=0;for(const[k,f]of[['point','PointLight'],['spot','SpotLight']]){const a=`get${f}Info( ${k}Light, geometryPosition, directLight );`,b='RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );',i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)continue;s=s.slice(0,i)+`if( dot( ${k}Light.color, vec3( 1. ) ) > 0. ){ `+s.slice(i,j)+'if( directLight.visible ) '+b+' }'+s.slice(j+b.length);n++}if(n<2)console.warn('gfx: lamp patch did not apply');return s}
 // the first (smallest) map that contains the point lights it; a noisy border hides the change of map
 {const f='#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )',s=C.lights_fragment_begin,i=s.indexOf(f),j=s.indexOf('#if ( NUM_RECT_AREA_LIGHTS');if(i<0||j<0)console.warn('gfx: cascade patch did not apply');else
-C.lights_fragment_begin=s.slice(0,i)+`#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
+C.lights_fragment_begin=dark(s.slice(0,i))+`#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
 	DirectionalLight directionalLight;
 	bool gfDone=dot(directionalLights[0].color,vec3(1.))<=0.;vec3 gfN0=normalize(cross(dFdx(geometryPosition),dFdy(geometryPosition)));
 	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -60,6 +62,14 @@ const V=new THREE.Vector3(),W=new THREE.Vector3(),M=new THREE.Matrix4(),Z=new TH
 let n=0,key='',far=[],mid=[],off=[];
 // small and interior meshes stay out of the wide maps, where they would be under a texel or hidden by the bodyshell
 function sort(scene,sky){far=[];mid=[];const it=sky?.rts?.int?.texture;scene.traverse(o=>{if(!o.isMesh||!o.castShadow)return;const g=o.geometry;if(!g.boundingSphere)g.computeBoundingSphere();const e=o.matrixWorld.elements,r=g.boundingSphere.radius*Math.hypot(e[0],e[1],e[2]),m=Array.isArray(o.material)?o.material[0]:o.material,ins=it&&m?.envMap===it;if(r<1.6||ins)far.push(o);if(r<.55||ins)mid.push(o)})}
+// three.js uses one depth material for everything solid, and works out its shader again each time a repeated thing follows a single one or the other way
+// round, with or without a picture and seen from one side or both, whichever comes first. A material for each sort of thing keeps to one shader, without pictures.
+const DEP={},none={get:()=>null,set(){}};
+function solidDepth(o){const m=Array.isArray(o.material)?o.material[0]:o.material;if(!m||m.displacementMap||m.alphaTest>0&&(m.map||m.alphaMap))return undefined;const k=(m.shadowSide??[1,0,2][m.side])+(o.isInstancedMesh?o.instanceColor?'ic':'i':o.isBatchedMesh?o._colorsTexture?'bc':'b':'o');
+  return DEP[k]??=Object.defineProperties(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking}),{map:none,alphaMap:none,alphaTest:{get:()=>0,set(){}}})}
+Object.defineProperty(THREE.Mesh.prototype,'customDepthMaterial',{configurable:true,get(){return this._depth??solidDepth(this)},set(v){this._depth=v}});
+// the maps were used for something else: draw both again
+export const sunAgain=()=>{n=0};
 export function sunDone(){for(const o of off)o.castShadow=true;off=[]}
 // the depth used while drawing a shadow map is of no use afterwards: three.js clears needsUpdate at the moment the map is finished and still in place
 let GLC=null;export const sunGL=g=>{GLC=g};
