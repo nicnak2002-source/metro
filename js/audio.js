@@ -19,6 +19,8 @@ let ec=false,ecT=0;const echo=(k,dt=0)=>{if(k>.01){ecT=4;if(!ec){ec=true;conv.co
 // back on the map there is nothing to hear: the sound rests until the next ride
 let restT=0;export function rest(){if(!C)return;const o={v:0,eff:0,level:0,tunnel:0,inside:0};A.own.update(o,.1);A.other.update(o,.1);A.amb.update({...o,day:0,wind:0,rain:0},.1);clearTimeout(restT);restT=setTimeout(()=>{echo(0,9);C.suspend?.().catch(()=>{})},1500)}
 // after a phone call or a look at another app the sound comes back at the latest with the next tap
+// (behind another tab or app the pictures stand still, so the train must not go on humming there)
+if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>{if(document.hidden&&C&&on())C.suspend().catch(()=>{})});
 if(typeof document!=='undefined')for(const e of['touchend','click','visibilitychange'])document.addEventListener(e,()=>{if(C&&!restT&&!document.hidden&&!on())C.resume().catch(()=>{})},true);
 function ir(len,decay){const n=C.sampleRate*len|0,b=C.createBuffer(2,n,C.sampleRate);for(let c=0;c<2;c++){const d=b.getChannelData(c);let l=0;for(let i=0;i<n;i++){const t=i/n;const w=(Math.random()*2-1)*Math.pow(1-t,decay)*Math.exp(-3.2*t);l+=(w-l)*(.55-.4*t);d[i]=l}
   for(const[ms,g]of[[11,.5],[23,.38],[37,.3],[58,.22],[83,.18]])d[(ms+c*3)*C.sampleRate/1000|0]+=g}return b}

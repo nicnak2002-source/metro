@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {lite,light,crashed,tired,hint,mark,lower,gpu,clearLite,pref,setPref,stage,lastStage,undo} from './lite.js';
 import {HOOKS} from './gfx_shared.js';
-import {even,beatMs,wallNow,begin,end} from './clock.js';
+import {even,beatMs,turnMs,anew,wallNow,begin,end} from './clock.js';
 import {gather,news,prepare,afresh,refresh} from './kinds.js';
 import {loadNet,NET,LINE} from './net.js';
 import {Traffic,initTraffic,PROFILE,localClock,destOf,stateAt} from './traffic.js';
@@ -47,18 +47,18 @@ async function boot(){const was=store('metro-where'),same=tab('metro-on')==='1';
   map.resize();map.fit();G.map=map;
   pb(.75,'Loading materials');let n=0;const all=[...loads];all.forEach(p=>p.then(()=>pb(.75+.22*(++n/all.length))));await Promise.race([Promise.all(all),new Promise(r=>setTimeout(r,25000))]);
   await Promise.race([pollLive(),new Promise(r=>setTimeout(r,4500))]);setLight(true);ui();tr.update(simNow(),0);pb(1);$('load').style.cssText+=';opacity:0;pointer-events:none';setTimeout(()=>$('load')?.remove(),520);setMode('map');map.fit();requestAnimationFrame(loop);window.done=1;
-  if(crashed){const w=back(was);notice('The game stopped suddenly last time, so it now uses less detail to keep running. If you closed it yourself, you can put the detail back.'+(lastStage?' It stopped at: '+lastStage+' (v3.1).':''),...(w?[['Back to where I was',w],['Stay on the map',()=>{}]]:[['OK',()=>{}]]),['I closed it myself',()=>{undo();location.reload()}])}
+  if(crashed){const w=back(was);notice('The game stopped suddenly last time, so it now uses less detail to keep running. If you closed it yourself, you can put the detail back.'+(lastStage?' It stopped at: '+lastStage+' (v3.2).':''),...(w?[['Back to where I was',w],['Stay on the map',()=>{}]]:[['OK',()=>{}]]),['I closed it myself',()=>{undo();location.reload()}])}
   if(store('metro-back')==='1'){store('metro-back','0');back(was)?.()}
   // the same tab, loaded again in the middle of a ride: phones do that when a page has been in the background
   else if(same&&!crashed){const w=back(was);if(w)notice('Carry on where you were?',['Back to where I was',w],['Stay on the map',()=>{}])}}
 // The graphics are gone, and only a fresh start brings them back. iPhones and iPads take them away from a page in the background: that is no shortage, so it starts again by itself
 // when somebody comes back to it, with all its detail and in the same place. Otherwise the memory ran out.
 let seen=-1e9;document.addEventListener('visibilitychange',()=>{if(!document.hidden)seen=performance.now()});
-function noGraphics(e){e.preventDefault();if(G.gone)return;G.gone=1;mark(false);hint(false);rest();note();const w=back(),again=()=>{if(w)store('metro-back','1');location.reload()};
+function noGraphics(e){e.preventDefault();if(G.gone)return;G.gone=1;awake(false);mark(false);hint(false);rest();note();const w=back(),again=()=>{if(w)store('metro-back','1');location.reload()};
   if((document.hidden||performance.now()-seen<4000)&&Date.now()-(+store('metro-auto')||0)>6e4){const f=()=>{if(document.hidden)return;store('metro-auto',String(Date.now()));again()};document.addEventListener('visibilitychange',f);setTimeout(f,200);return}
   lower();notice('The graphics stopped because this device ran out of memory. Restart with less detail to carry on'+(w?' where you were.':'.'),['Restart',again])}
 // something that goes wrong in every single picture would leave the game standing still without a word. (Twice in two minutes: then not back to the same place)
-let slips=0;setInterval(()=>{slips=0},5000);addEventListener('error',e=>{if(!window.done||G.gone||++slips<40)return;G.gone=1;mark(false);rest();note();const w=Date.now()-(+store('metro-slip')||0)>12e4&&back();store('metro-slip',String(Date.now()));
+let slips=0;setInterval(()=>{slips=0},5000);addEventListener('error',e=>{if(!window.done||G.gone||++slips<40)return;G.gone=1;awake(false);mark(false);rest();note();const w=Date.now()-(+store('metro-slip')||0)>12e4&&back();store('metro-slip',String(Date.now()));
   notice('Something went wrong ('+String(e.message||'no details').slice(0,90)+'). Restart to carry on'+(w?' where you were.':'.'),['Restart',()=>{if(w)store('metro-back','1');location.reload()}])});
 // a message with its buttons: [text, what it does]
 function notice(t,...B){const d=$('notice');d.querySelector('p').textContent=t;d.querySelector('div').replaceChildren(...B.map(([b,f],i)=>{const k=document.createElement('button');k.type='button';k.textContent=b;if(!i)k.className='go';k.onclick=()=>{d.close();f()};return k}));d.open||d.showModal()}
@@ -78,16 +78,21 @@ function slowGpu(){const o=store('metro-slow');if(o==='0'||o==='1')return +o;con
 // Hold an even pace: first a few pixels fewer, then a steady 30 a second at full sharpness if 60 is out of reach. Now and then it tries to go back up.
 const LV=lite?[[1,0],[.88,0],[.78,0],[1,1],[.86,1],[.74,1],[.62,1]]:[[1,0],[.87,0],[.75,0],[.65,0],[1,1],[.85,1],[.7,1]];
 let lv=0,bad=0,good=0,need=30,tried=false;
+// Phones in low power mode, and hot ones, give a page only 30 turns a second. That says nothing about the graphics: the sharpness stays, and the pace is a steady 30 until the phone gives more again.
+// from: the step before that (-1: none), sure: it has been measured, probe: when a device last turned out to be just too slow
+const HALF=LV.findIndex(l=>l[1]);let from=-1,sure=0,probe=-1e9;
 // (a canvas that changes size is empty until it is drawn again, so that waits for the start of the next picture: done after the drawing it shows as a dark blink)
-let fit=0;const setLv=i=>{lv=i;rs=LV[i][0];G.half=LV[i][1];G.lv=i;dpr=baseDpr*rs;fit=1},refit=()=>{if(fit){fit=0;resize()}};
-let long=0;function pace(real){if(performance.now()-(G.t0||0)<2500){fps=[];return}if(real>.25&&++long<6){fps=[];return}if(real<=.25)long=0;fps.push(real);if(long&&fps.length>=4)while(fps.length<40)fps.push(real);if(fps.length<(G.half?24:40))return;const late=fps.filter(x=>x>(G.half?.042:.025)).length/fps.length,m=fps.sort((a,b)=>a-b)[fps.length>>1];fps=[];G.ms=m*1000;G.late=late;
+let fit=0;const setLv=i=>{lv=i;rs=LV[i][0];G.half=LV[i][1];G.lv=i;const d=baseDpr*rs;if(d!==dpr){dpr=d;fit=1}},refit=()=>{if(fit){fit=0;resize()}};
+let long=0;function pace(real){if(performance.now()-(G.t0||0)<2500){fps=[];return}if(real>.25&&++long<6){fps=[];return}if(real<=.25)long=0;fps.push(real);if(long&&fps.length>=4)while(fps.length<40)fps.push(real);if(fps.length<(G.half?24:40))return;const late=fps.filter(x=>x>(G.half?.042:.025)).length/fps.length,flat=fps.filter(x=>x>.028&&x<.039).length/fps.length,q=turnMs(),m=fps.sort((a,b)=>a-b)[fps.length>>1];fps=[];G.ms=m*1000;G.late=late;
+  if(from>=0&&q){if(q<21){const i=sure?from:from+1;if(!sure)probe=performance.now();from=-1;sure=bad=good=0;tried=false;return setLv(i)}sure=1}
   // an even pace counts, not a good average: with one picture in six coming late, the eye sees lag
-  if(m<(G.half?.040:.0205)&&late<=.15){bad=0;if(late>.05)return;good++;if(tried&&good>3)tried=false;if(lv&&good>=need){good=0;tried=true;setLv(lv-1)}return}
-  good=0;if(++bad<2)return;bad=0;if(tried){need=Math.min(960,need*2);tried=false}if(lv<LV.length-1)setLv(lv+1);if(lv>3&&G.tier===2)G.wantSlow=1}
+  if(m<(G.half?.040:.0205)&&late<=.15){bad=0;if(late>.05)return;good++;if(tried&&good>3)tried=false;if(lv&&good>=need&&!(lv===HALF&&q>29)){good=0;tried=true;setLv(lv-1)}return}
+  good=0;if(++bad<2)return;bad=0;if(lv<HALF&&flat>.85&&performance.now()-probe>12e4){from=lv;sure=0;tried=false;anew();return setLv(HALF)}
+  if(tried){need=Math.min(960,need*2);tried=false}if(lv<LV.length-1)setLv(lv+1);if(lv>3&&G.tier===2)G.wantSlow=1}
 // Time a few frames behind the loading screen and start at the setting this device can hold, instead of hunting for it during the ride.
 function calibrate(){if(navigator.webdriver&&!window.CAL||G.mode==='map')return;const g=renderer.getContext(),px=new Uint8Array(4),T=[];
   for(let i=0;i<9;i++){const a=performance.now();post.render(scene,cam,ex,G.time+=.016);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,px);const d=performance.now()-a;if(i>2)T.push(d);if(d>400&&i>2)break}
-  T.sort((a,b)=>a-b);const m=T[T.length>>1],now=LV[lv][0]**2,at=r=>m*(.4+.6*r*r)/(.4+.6*now);G.cal=m;let i=LV.findIndex(([r,h])=>at(r)<=(h?27:13.5));if(i<0)i=LV.length-1;bad=good=0;tried=false;if(i!==lv)setLv(i)}
+  T.sort((a,b)=>a-b);const m=T[T.length>>1],now=LV[lv][0]**2,at=r=>m*(.4+.6*r*r)/(.4+.6*now);G.cal=m;let i=LV.findIndex(([r,h])=>at(r)<=(h?27:13.5));if(i<0)i=LV.length-1;bad=good=0;tried=false;if(from>=0&&sure&&i<HALF){from=i;i=HALF}else from=-1;if(i!==lv)setLv(i)}
 function resize(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(dpr);renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();post.size(Math.floor(w*dpr),Math.floor(h*dpr))}
 addEventListener('resize',()=>{fit=1});
 let lk='',exT=1,ex=1,envSpace='',lightNext=null;
@@ -185,12 +190,21 @@ let fading=false;async function fade(fn){if(fading)return;fading=true;let ready=
   let n=0,l=performance.now(),top=1,part=0;for(await pause(30);;await pause(window.TEST?60:0)){const a=performance.now();n+=Math.min(250,a-l);l=a;if(placed&&!window.TEST)rush(24);if(placed&&G.left===0&&n>150||n>(window.TEST?90000:14000)||G.gone)break;
     top=Math.max(top,G.left);if(n>700&&part<(part=Math.max(part,Math.floor(20*(1-G.left/top))*5)))fadeT('Loading the scenery '+part+'%')}
   ready=true;if(!G.gone){await warm();calibrate();stage('riding')}}catch(e){console.error(e)}finally{ready=true;fading=G.hold=false;G.t0=performance.now();fadeT();$('fade').classList.remove('on')}}
-function enter(t,view='saloon'){startAudio();fade(()=>{leave();tr.trains.set(t.id,t);G.focus=t;G.next=null;setMode('ride');setView(view);strip(t);if(view==='saloon'){G.walk={u:17.4,x:.88,sit:false,seat:null};sitDown()}announce(t,true)})}
-function drive(t){startAudio();fade(()=>{leave();tr.trains.set(t.id,t);G.focus=t;setMode('ride');takeOver(t);body.dataset.drive=1;G.view='cab';setView('cab');strip(t);msg(HELP,5200)})}
-function stand(c,dir){startAudio();fade(()=>{leave();const P=PLAT[c+(dir||'in')]||PLAT[c+'out'];G.plat={c,P,u:P.L*.42,x:2.6};G.yaw=P.sg>0?Math.PI*.5+.5:-Math.PI*.5-.5;G.pitch=-.03;setMode('platform');G.view='platform';setView('platform')})}
+// Without a touch a phone switches its screen off after half a minute, and by the time somebody comes back it has often thrown the page away. So the screen stays on during a ride (for an hour at most without a touch).
+// It has to be asked for in a tap. no: how often it was refused, ok: it worked at least once
+const LOCK={now:null,busy:false,no:0,ok:false};const riding=()=>G.mode==='ride'||G.mode==='platform';
+async function awake(on=true){const L=LOCK;if(!on){const l=L.now;L.now=null;l?.release().catch(()=>{});return}
+  if(L.now||L.busy||L.no>2||document.hidden||G.gone)return;L.busy=true;try{const l=await navigator.wakeLock.request('screen');L.now=l;L.ok=true;L.no=0;l.addEventListener('release',()=>{if(L.now===l)L.now=null})}catch{L.no++}L.busy=false;if(!riding()&&!fading||G.gone)awake(false)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&riding())awake()});for(const q of['pointerup','keyup'])addEventListener(q,()=>{if(riding())awake()},true);
+setInterval(()=>{if(LOCK.now&&performance.now()-touchT>36e5)awake(false)},6e4);
+// refused, as inside some apps: then a word about it, a few times at most
+const tip=()=>{const n=+(store('metro-tip')||0);if(!TOUCH||LOCK.ok||n>2)return;setTimeout(()=>{if(G.mode!=='ride'||G.focus?.player||LOCK.ok||LOCK.busy||G.gone)return;store('metro-tip',String(n+1));msg('Tap the screen now and then: without a touch, your device switches it off',7000)},6500)};
+function enter(t,view='saloon'){startAudio();awake();tip();fade(()=>{leave();tr.trains.set(t.id,t);G.focus=t;G.next=null;setMode('ride');setView(view);strip(t);if(view==='saloon'){G.walk={u:17.4,x:.88,sit:false,seat:null};sitDown()}announce(t,true)})}
+function drive(t){startAudio();awake();fade(()=>{leave();tr.trains.set(t.id,t);G.focus=t;setMode('ride');takeOver(t);body.dataset.drive=1;G.view='cab';setView('cab');strip(t);msg(HELP,5200)})}
+function stand(c,dir){startAudio();awake();fade(()=>{leave();const P=PLAT[c+(dir||'in')]||PLAT[c+'out'];G.plat={c,P,u:P.L*.42,x:2.6};G.yaw=P.sg>0?Math.PI*.5+.5:-Math.PI*.5-.5;G.pitch=-.03;setMode('platform');G.view='platform';setView('platform')})}
 function leave(){if(G.focus)release(G.focus);G.focus=null;G.plat=null;delete body.dataset.drive}
 function toMap(){leave();try{speechSynthesis.cancel()}catch{}setMode('map');rest()}
-function setMode(m){G.mode=m;mark(m==='ride'||m==='platform');body.dataset.mode=m;if(m==='map')stage('map');$('hud').hidden=m==='map';if(m==='map'){note();map.resize();map.dirty=true;ahead()}else map.rest()}
+function setMode(m){G.mode=m;mark(m==='ride'||m==='platform');body.dataset.mode=m;if(m==='map')stage('map');$('hud').hidden=m==='map';if(m==='map'){awake(false);note();map.resize();map.dirty=true;ahead()}else map.rest()}
 const VIEWS=[['cab','Cab','1'],['saloon','Saloon','2'],['chase','Outside','3'],['track','Trackside','4']];
 function setView(v){G.view=v;G.fixed=null;if(v!=='platform'){G.yaw=v==='saloon'?0:v==='chase'?.5:0;G.pitch=v==='chase'?.16:-.02}
   const drv=!!G.focus?.player;const L=G.mode==='platform'?[['swap','Other platform','P'],['board','Board train','E'],['map','Map','M']]:[...VIEWS,...(v==='saloon'?[['sit','Sit or stand','C'],['off','Get off here','E']]:[]),...(!drv?[['take','Take the controls','T']]:[]),['map','Map','M']];
@@ -309,7 +323,7 @@ function hmis(t,w=-1){const p=NET.routes[t.k];let g;if((w<0||w===0)&&fresh(0,[Ma
 let hT=0,bT=0,lT=0,mT=0;
 // tap the speed dial for a readout of how fast the game runs here
 const PF={n:0,t:0,js:0,worst:0,on:false};$('dial').addEventListener('click',()=>{PF.on=!PF.on;let e=$('perf');if(!e){e=document.createElement('div');e.id='perf';e.style.cssText='position:fixed;left:50%;top:38%;transform:translateX(-50%);background:#000c;color:#fff;font:600 15px/1.5 Barlow,sans-serif;padding:8px 12px;border-radius:8px;z-index:9;pointer-events:none;white-space:pre';document.body.append(e)}e.hidden=!PF.on;e.textContent='Measuring...';PF.n=PF.t=PF.js=PF.worst=0});
-function perf(real,js){PF.n++;PF.t+=real;PF.js+=js;PF.worst=Math.max(PF.worst,real);if(PF.t<2)return;if(PF.on){const c=$('gl'),i=G.info||{};$('perf').textContent=`v3.1  ${Math.round(PF.n/PF.t)} pictures a second\nLongest gap ${Math.round(PF.worst*1000)} ms\nScript ${(PF.js/PF.n).toFixed(1)} ms, test ${G.cal?G.cal.toFixed(1):'-'} ms\n${c.width} x ${c.height}, step ${lv}, detail ${lite}\n${i.calls||0} draws, ${Math.round((i.tris||0)/1000)}k shapes`}PF.n=PF.t=PF.js=PF.worst=0}
+function perf(real,js){PF.n++;PF.t+=real;PF.js+=js;PF.worst=Math.max(PF.worst,real);if(PF.t<2)return;if(PF.on){const c=$('gl'),i=G.info||{};$('perf').textContent=`v3.2  ${Math.round(PF.n/PF.t)} pictures a second\nLongest gap ${Math.round(PF.worst*1000)} ms\nScript ${(PF.js/PF.n).toFixed(1)} ms, test ${G.cal?G.cal.toFixed(1):'-'} ms\n${c.width} x ${c.height}, step ${lv}, detail ${lite}\n${i.calls||0} draws, ${Math.round((i.tris||0)/1000)}k shapes${turnMs()>29&&G.half?'\nThis device allows 30 at the moment':''}${LOCK.now?'':'\nThe screen may switch itself off'}`}PF.n=PF.t=PF.js=PF.worst=0}
 // writing the same words again would still make the browser lay the page out again
 const tx=new Proxy({},{set(o,k,v){const e=$(k);v=String(v);if(e.textContent!==v)e.textContent=v;return true}});
 function hud(dt){if((cT-=dt)<0){cT=.5;cityLine()}const c=localClock(simNow());hT-=dt;if(hT>0)return;hT=.1;const hh=String(c.h).padStart(2,'0')+':'+String(c.m).padStart(2,'0');
